@@ -221,66 +221,72 @@ var _ = Describe("SimGridClient", func() {
 		})
 	})
 
-	Describe("BuildDriverLookup", func() {
-		BeforeEach(func() {
+	Describe("registration-based driver lookup", func() {
+		It("resolves #27 without a server entry list", func() {
 			mux.HandleFunc("/championships/champ1/participating_users", func(w http.ResponseWriter, r *http.Request) {
-				w.Header().Set("Content-Type", "application/json")
-				_, _ = w.Write([]byte(`{"data":[` +
-					`{"first_name":"Max","last_name":"V","steam64_id":"111","username":"maxv"},` +
-					`{"first_name":"Lewis","last_name":"H","steam64_id":"222","username":"lewish"}]}`))
+				_, _ = w.Write([]byte(`{"data":[{"user_id":123,"first_name":"Casey","last_name":"Driver","username":"caseyd"}],"pagination":null}`))
 			})
-		})
-
-		It("builds a lookup of car number to driver", func() {
-			mux.HandleFunc("/championships/champ1/entrylist", func(w http.ResponseWriter, r *http.Request) {
-				w.Header().Set("Content-Type", "application/json")
-				json.NewEncoder(w).Encode(simgrid.EntryListResp{
-					Entries: []simgrid.Entry{
-						{CarNumber: 33, Drivers: []simgrid.Driver{{FirstName: "Max", LastName: "V", PlayerID: "S111"}}},
-						{CarNumber: 44, Drivers: []simgrid.Driver{{FirstName: "Lewis", LastName: "H", PlayerID: "S222"}}},
-					},
-				})
+			mux.HandleFunc("/championships/champ1/registrations", func(w http.ResponseWriter, r *http.Request) {
+				_, _ = w.Write([]byte(`{"data":[{"user_id":123,"car_number":27}],"pagination":null}`))
 			})
-
 			lookup, err := client.BuildDriverLookup("champ1")
 			Expect(err).NotTo(HaveOccurred())
-			Expect(lookup).To(HaveLen(2))
-			Expect(lookup[33].DiscordHandle).To(Equal("maxv"))
-			Expect(lookup[44].DiscordHandle).To(Equal("lewish"))
+			Expect(lookup).To(HaveLen(1))
+			Expect(lookup[27].FirstName).To(Equal("Casey"))
+			Expect(lookup[27].LastName).To(Equal("Driver"))
+			Expect(lookup[27].DiscordHandle).To(Equal("caseyd"))
 		})
+	})
 
-		It("skips entry drivers with blank first and last name", func() {
-			mux.HandleFunc("/championships/champ1/entrylist", func(w http.ResponseWriter, r *http.Request) {
-				w.Header().Set("Content-Type", "application/json")
-				json.NewEncoder(w).Encode(simgrid.EntryListResp{
-					Entries: []simgrid.Entry{
-						{CarNumber: 33, Drivers: []simgrid.Driver{
-							// PlayerID S999 is absent from the participating_users stub:
-							// if the blank-name skip regresses, the lookup fails with
-							// "unknown driver" and this spec errors.
-							{FirstName: "", LastName: "", PlayerID: "S999"},
-						}},
-					},
-				})
+	Describe("BuildDriverLookup", func() {
+		const users = `{"data":[{"user_id":1,"username":"one"},{"user_id":2,"username":"two"}]}`
+		serveRoster := func(participants, registrations string) {
+			mux.HandleFunc("/championships/champ1/participating_users", func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = w.Write([]byte(participants))
 			})
+			mux.HandleFunc("/championships/champ1/registrations", func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = w.Write([]byte(registrations))
+			})
+		}
 
-			_, err := client.BuildDriverLookup("champ1")
+		DescribeTable("does not synthesize car numbers", func(registrations string) {
+			serveRoster(users, registrations)
+			lookup, err := client.BuildDriverLookup("champ1")
 			Expect(err).NotTo(HaveOccurred())
+			Expect(lookup).To(BeEmpty())
+		},
+			Entry("empty registration roster", `{"data":[]}`),
+			Entry("missing and null numbers", `{"data":[{"user_id":1},{"user_id":2,"car_number":null}]}`),
+		)
+
+		It("resolves explicitly registered zero and allows identical repeats", func() {
+			serveRoster(`{"data":[{"user_id":1,"username":"one"},{"user_id":1,"username":"one"}]}`,
+				`{"data":[{"user_id":1,"car_number":0},{"user_id":1,"car_number":0}]}`)
+			lookup, err := client.BuildDriverLookup("champ1")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(lookup).To(HaveLen(1))
+			Expect(lookup[0].DiscordHandle).To(Equal("one"))
 		})
 
-		It("returns an error when an entry driver is not in the user list", func() {
-			mux.HandleFunc("/championships/champ1/entrylist", func(w http.ResponseWriter, r *http.Request) {
-				w.Header().Set("Content-Type", "application/json")
-				json.NewEncoder(w).Encode(simgrid.EntryListResp{
-					Entries: []simgrid.Entry{
-						{CarNumber: 99, Drivers: []simgrid.Driver{{FirstName: "Ghost", LastName: "Driver", PlayerID: "S999"}}},
-					},
-				})
-			})
-			_, err := client.BuildDriverLookup("champ1")
-			Expect(err).To(HaveOccurred())
-			Expect(err.Error()).To(ContainSubstring("unknown driver"))
-		})
+		DescribeTable("rejects unusable roster data", func(participants, registrations, message string) {
+			serveRoster(participants, registrations)
+			lookup, err := client.BuildDriverLookup("champ1")
+			Expect(err).To(MatchError(ContainSubstring(message)))
+			Expect(lookup).To(BeNil())
+		},
+			Entry("ambiguous number", users, `{"data":[{"user_id":1,"car_number":27},{"user_id":2,"car_number":27}]}`, "car #27 is registered to multiple users"),
+			Entry("unjoinable user", users, `{"data":[{"user_id":999,"car_number":27}]}`, "car #27 has no matching participating user"),
+			Entry("no display identity", `{"data":[{"user_id":1}]}`, `{"data":[{"user_id":1,"car_number":27}]}`, "car #27 has no participating user name or Discord handle"),
+			Entry("missing user ID", users, `{"data":[{"car_number":27}]}`, "car #27 has no matching participating user"),
+			Entry("conflicting participant records", `{"data":[{"user_id":1,"username":"one"},{"user_id":1,"username":"other"}]}`, `{"data":[{"user_id":1,"car_number":27}]}`, "car #27 has conflicting participating user records"),
+			Entry("missing data", `{}`, `{"data":[]}`, "participating_users: invalid roster response"),
+			Entry("null data", users, `{"data":null}`, "registrations: invalid roster response"),
+			Entry("non-array data", users, `{"data":{}}`, "registrations: invalid roster response"),
+			Entry("null registration row", users, `{"data":[{"user_id":1,"car_number":27},null],"pagination":{"offset":0,"total_count":2}}`, "registrations: invalid roster response"),
+			Entry("null participant row", `{"data":[null]}`, `{"data":[]}`, "participating_users: invalid roster response"),
+			Entry("incomplete participants", `{"data":[{"user_id":1}],"pagination":{"offset":0,"limit":1,"total_count":2}}`, `{"data":[]}`, "participating_users: incomplete paginated roster"),
+			Entry("incomplete registrations", users, `{"data":[{"user_id":1,"car_number":27}],"pagination":{"offset":0,"limit":1,"total_count":2}}`, "registrations: incomplete paginated roster"),
+		)
 
 		It("returns an error when the user API fails", func() {
 			mux2 := http.NewServeMux()

@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"strings"
 	"time"
 
 	dgo "github.com/disgoorg/disgo/discord"
@@ -368,6 +367,31 @@ func (s *stubRest) CreateGuildScheduledEvent(guildID snowflake.ID, e dgo.GuildSc
 	return &dgo.GuildScheduledEvent{}, nil
 }
 
+func penaltyRosterHandler(participants, registrations string, championship http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/championships/test-champ/participating_users":
+			_, _ = w.Write([]byte(participants))
+		case "/championships/test-champ/registrations":
+			_, _ = w.Write([]byte(registrations))
+		case "/championships/test-champ":
+			if championship != nil {
+				championship(w, r)
+				return
+			}
+			fallthrough
+		default:
+			http.NotFound(w, r)
+		}
+	}
+}
+
+const (
+	emptyPenaltyRoster   = `{"data":[]}`
+	penaltyParticipants  = `{"data":[{"user_id":123,"first_name":"Test","last_name":"Driver","username":"testdriver"}]}`
+	penaltyRegistrations = `{"data":[{"user_id":123,"car_number":27}]}`
+)
+
 var _ = Describe("runAnnouncePenalties", func() {
 	var (
 		client      *DiscordClient
@@ -383,6 +407,7 @@ var _ = Describe("runAnnouncePenalties", func() {
 			BotConfig: config.BotConfig{
 				DiscordChannelId: snowflakeID(111),
 				DiscordRoleName:  "test-role",
+				ChampionshipId:   "test-champ",
 			},
 		}, nil)
 		roundConfig = &config.RoundConfig{
@@ -390,16 +415,7 @@ var _ = Describe("runAnnouncePenalties", func() {
 			NextRound:     config.Round{Number: 2},
 			Penalties:     config.Penalty{},
 		}
-		// default simgrid server: returns empty driver list
-		sgServer = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusOK)
-			if strings.Contains(r.URL.Path, "entrylist") {
-				_, _ = w.Write([]byte(`{"entries":[]}`))
-			} else {
-				_, _ = w.Write([]byte(`{"data":[]}`))
-			}
-		}))
+		sgServer = httptest.NewServer(penaltyRosterHandler(emptyPenaltyRoster, emptyPenaltyRoster, nil))
 		sgClient = simgrid.NewClient("test-token")
 		sgClient.BaseURL = sgServer.URL
 	})
@@ -408,7 +424,19 @@ var _ = Describe("runAnnouncePenalties", func() {
 		sgServer.Close()
 	})
 
+	forbidAnnouncement := func() {
+		stub.createMessageFn = func(snowflake.ID, dgo.MessageCreate, ...rest.RequestOpt) (*dgo.Message, error) {
+			Fail("unexpected penalty announcement")
+			return nil, nil
+		}
+		stub.pinMessageFn = func(snowflake.ID, snowflake.ID, ...rest.RequestOpt) error {
+			Fail("unexpected penalty pin")
+			return nil
+		}
+	}
+
 	It("returns error when BuildDriverLookup fails", func() {
+		forbidAnnouncement()
 		sgServer.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusInternalServerError)
 		})
@@ -418,24 +446,16 @@ var _ = Describe("runAnnouncePenalties", func() {
 	})
 
 	It("returns error when buildPenaltyList fails (unknown car)", func() {
+		forbidAnnouncement()
 		roundConfig.Penalties.QualiBansR1 = []int{999}
 		_, _, err := client.runAnnouncePenalties(roundConfig, sgClient)
 		Expect(err).To(HaveOccurred())
-		Expect(err.Error()).To(ContainSubstring("failed generating penalty summary"))
+		Expect(err.Error()).To(ContainSubstring("could not find car #999 in SimGrid championship registrations"))
 	})
 
 	It("returns error when BuildPenaltyMessage fails (GetMembers error)", func() {
-		roundConfig.Penalties.QualiBansR1 = []int{1}
-		// Mock the server to return a driver with car number 1
-		sgServer.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusOK)
-			if strings.Contains(r.URL.Path, "entrylist") {
-				_, _ = w.Write([]byte(`{"entries":[{"drivers":[{"firstName":"Test","lastName":"Driver","playerId":"S123"}],"raceNumber":1}]}`))
-			} else {
-				_, _ = w.Write([]byte(`{"data":[{"steam64_id":"123","username":"testdriver"}]}`))
-			}
-		})
+		roundConfig.Penalties.QualiBansR1 = []int{27}
+		sgServer.Config.Handler = penaltyRosterHandler(penaltyParticipants, penaltyRegistrations, nil)
 		stub.getMembersFn = func(guildID snowflake.ID, limit int, after snowflake.ID, opts ...rest.RequestOpt) ([]dgo.Member, error) {
 			return nil, fmt.Errorf("members fetch failed")
 		}
@@ -462,11 +482,19 @@ var _ = Describe("runAnnouncePenalties", func() {
 		Expect(err.Error()).To(ContainSubstring("failed to pin penalty announcement"))
 	})
 
-	It("returns msg containing previous round name on happy path", func() {
+	It("announces the penalty for a registered driver absent from the entry list", func() {
+		sgServer.Config.Handler = penaltyRosterHandler(penaltyParticipants, penaltyRegistrations, nil)
+		roundConfig.Penalties.QualiBansR1 = []int{27}
+		var sent string
+		stub.createMessageFn = func(_ snowflake.ID, message dgo.MessageCreate, _ ...rest.RequestOpt) (*dgo.Message, error) {
+			sent = message.Content
+			return &dgo.Message{ID: snowflakeID(100)}, nil
+		}
 		msg, attachment, err := client.runAnnouncePenalties(roundConfig, sgClient)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(msg).To(ContainSubstring("Round 1"))
 		Expect(attachment).To(BeEmpty())
+		Expect(sent).To(ContainSubstring("#27 Test Driver"))
 	})
 })
 
@@ -540,6 +568,7 @@ var _ = Describe("runRaceSetup", func() {
 				DiscordBriefingChannelId: snowflakeID(222),
 				DiscordRoleName:          "test-role",
 				Season:                   "S1",
+				ChampionshipId:           "test-champ",
 			},
 		}, gcClient)
 
@@ -549,16 +578,7 @@ var _ = Describe("runRaceSetup", func() {
 			Penalties:     config.Penalty{},
 		}
 
-		// default simgrid server: returns empty driver list
-		sgServer = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusOK)
-			if strings.Contains(r.URL.Path, "entrylist") {
-				_, _ = w.Write([]byte(`{"entries":[]}`))
-			} else {
-				_, _ = w.Write([]byte(`{"data":[]}`))
-			}
-		}))
+		sgServer = httptest.NewServer(penaltyRosterHandler(emptyPenaltyRoster, emptyPenaltyRoster, nil))
 		sgClient = simgrid.NewClient("test-token")
 		sgClient.BaseURL = sgServer.URL
 
@@ -579,7 +599,15 @@ var _ = Describe("runRaceSetup", func() {
 			w.WriteHeader(http.StatusInternalServerError)
 		})
 		_, _, err := client.runRaceSetup(roundConfig, sgClient, gcClient)
-		Expect(err).To(HaveOccurred())
+		Expect(err).To(MatchError(ContainSubstring("participating_users: HTTP request failure")))
+		Expect(fakeDrive.CopyFileCallCount()).To(BeZero())
+	})
+
+	It("does not copy a briefing for an unregistered car", func() {
+		roundConfig.Penalties.QualiBansR1 = []int{27}
+		_, _, err := client.runRaceSetup(roundConfig, sgClient, gcClient)
+		Expect(err).To(MatchError(ContainSubstring("could not find car #27")))
+		Expect(fakeDrive.CopyFileCallCount()).To(BeZero())
 	})
 
 	It("returns error when GenerateBriefing fails (fakeDocs.Get returns error)", func() {
@@ -592,18 +620,8 @@ var _ = Describe("runRaceSetup", func() {
 	It("returns error when generateNextRoundConfig fails (Track != '')", func() {
 		roundConfig.NextRound.Track = "Monza"
 		roundConfig.NextRound.Number = 1
-		sgServer.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			w.Header().Set("Content-Type", "application/json")
-			if strings.Contains(r.URL.Path, "entrylist") {
-				w.WriteHeader(http.StatusOK)
-				_, _ = w.Write([]byte(`{"entries":[]}`))
-			} else if strings.Contains(r.URL.Path, "participating_users") {
-				w.WriteHeader(http.StatusOK)
-				_, _ = w.Write([]byte(`{"data":[]}`))
-			} else {
-				// Championships endpoint fails
-				w.WriteHeader(http.StatusInternalServerError)
-			}
+		sgServer.Config.Handler = penaltyRosterHandler(emptyPenaltyRoster, emptyPenaltyRoster, func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusInternalServerError)
 		})
 		_, _, err := client.runRaceSetup(roundConfig, sgClient, gcClient)
 		Expect(err).To(HaveOccurred())
@@ -663,17 +681,9 @@ var _ = Describe("runRaceSetup", func() {
 		roundConfig.NextRound.Number = 3
 		fakeDocs.GetDocumentReturns(makeStreamDoc(), nil)
 
-		sgServer.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusOK)
-			if strings.Contains(r.URL.Path, "entrylist") {
-				_, _ = w.Write([]byte(`{"entries":[]}`))
-			} else if strings.Contains(r.URL.Path, "participating_users") {
-				_, _ = w.Write([]byte(`{"data":[]}`))
-			} else {
-				// Default case: championships endpoint for GetNextRound
-				_, _ = w.Write([]byte(`{"races":[{"track":{"name":"Round1"}},{"track":{"name":"Round2"}},{"track":{"name":"Silverstone"}}]}`))
-			}
+		sgServer.Config.Handler = penaltyRosterHandler(emptyPenaltyRoster, emptyPenaltyRoster, func(w http.ResponseWriter, _ *http.Request) {
+			// Default case: championships endpoint for GetNextRound
+			_, _ = w.Write([]byte(`{"races":[{"track":{"name":"Round1"}},{"track":{"name":"Round2"}},{"track":{"name":"Silverstone"}}]}`))
 		})
 
 		msg, attachment, err := client.runRaceSetup(roundConfig, sgClient, gcClient)
@@ -688,22 +698,22 @@ var _ = Describe("runRaceSetup", func() {
 	})
 
 	It("includes /dq lines in success message when drivers have penalties", func() {
-		// Simgrid returns one driver with car #99
-		sgServer.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusOK)
-			if strings.Contains(r.URL.Path, "entrylist") {
-				_, _ = w.Write([]byte(`{"entries":[{"drivers":[{"firstName":"Test","lastName":"Driver","playerId":"S999"}],"raceNumber":99}]}`))
-			} else {
-				_, _ = w.Write([]byte(`{"data":[{"steam64_id":"999","username":"testdriver"}]}`))
-			}
-		})
-		roundConfig.Penalties.QualiBansR1 = []int{99}
+		sgServer.Config.Handler = penaltyRosterHandler(penaltyParticipants, penaltyRegistrations, nil)
+		roundConfig.Penalties.QualiBansR1 = []int{27}
 
 		msg, _, err := client.runRaceSetup(roundConfig, sgClient, gcClient)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(msg).To(ContainSubstring("DQ List:"))
-		Expect(msg).To(ContainSubstring("/dq 99"))
+		Expect(msg).To(ContainSubstring("/dq 27"))
+		Expect(fakeDocs.BatchUpdateDocumentCallCount()).To(Equal(1))
+		_, _, update := fakeDocs.BatchUpdateDocumentArgsForCall(0)
+		var inserted string
+		for _, request := range update.Requests {
+			if request.InsertText != nil {
+				inserted += request.InsertText.Text
+			}
+		}
+		Expect(inserted).To(ContainSubstring("Test Driver"))
 	})
 
 	It("success message contains tracker URL from generated next round config, not stale roundConfig", func() {
@@ -713,16 +723,8 @@ var _ = Describe("runRaceSetup", func() {
 		// Call 1 = tracker sheet — use a distinct ID we can assert on
 		fakeDrive.CopyFileReturnsOnCall(1, &drive.File{Id: "tracker-sheet-id"}, nil)
 
-		sgServer.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusOK)
-			if strings.Contains(r.URL.Path, "entrylist") {
-				_, _ = w.Write([]byte(`{"entries":[]}`))
-			} else if strings.Contains(r.URL.Path, "participating_users") {
-				_, _ = w.Write([]byte(`{"data":[]}`))
-			} else {
-				_, _ = w.Write([]byte(`{"races":[{"track":{"name":"Round1"}},{"track":{"name":"Round2"}},{"track":{"name":"Silverstone"}}]}`))
-			}
+		sgServer.Config.Handler = penaltyRosterHandler(emptyPenaltyRoster, emptyPenaltyRoster, func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte(`{"races":[{"track":{"name":"Round1"}},{"track":{"name":"Round2"}},{"track":{"name":"Silverstone"}}]}`))
 		})
 
 		msg, attachment, err := client.runRaceSetup(roundConfig, sgClient, gcClient)

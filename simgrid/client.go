@@ -81,6 +81,7 @@ type championshipsIndexResp struct {
 }
 
 type User struct {
+	ID            int64  `json:"user_id"`
 	FirstName     string `json:"first_name"`
 	LastName      string `json:"last_name"`
 	SteamID       string `json:"steam64_id"`
@@ -88,10 +89,9 @@ type User struct {
 	CarNumber     int
 }
 
-// participatingUsersResp is the {"data": [...], "pagination": null} envelope
-// the participating_users endpoint wraps its list in.
-type participatingUsersResp struct {
-	Data []User `json:"data"`
+type registration struct {
+	UserID    int64 `json:"user_id"`
+	CarNumber *int  `json:"car_number"`
 }
 
 func (sgc *SimGridClient) GetEntriesForChampionship(id string) ([]Entry, error) {
@@ -116,22 +116,43 @@ func (sgc *SimGridClient) GetEntriesForChampionship(id string) ([]Entry, error) 
 }
 
 func (sgc *SimGridClient) UsersForChampionship(id string) ([]User, error) {
-	resp, err := sgc.makeRequest("GET", fmt.Sprintf("/championships/%s/participating_users", id))
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
+	return championshipRoster[User](sgc, id, "participating_users")
+}
 
+func championshipRoster[T any](sgc *SimGridClient, id, endpoint string) ([]T, error) {
+	path := fmt.Sprintf("/championships/%s/%s", id, endpoint)
+	resp, err := sgc.makeRequest("GET", path)
+	if resp != nil {
+		defer resp.Body.Close()
+	}
+	if err != nil {
+		return nil, fmt.Errorf("SimGrid %s: %w", path, err)
+	}
 	data, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("read SimGrid %s: %w", path, err)
 	}
-
-	var body participatingUsersResp
-	if err := json.Unmarshal(data, &body); err != nil {
-		return nil, err
+	var body struct {
+		Data       []*T `json:"data"`
+		Pagination *struct {
+			Offset     int `json:"offset"`
+			TotalCount int `json:"total_count"`
+		} `json:"pagination"`
 	}
-	return body.Data, nil
+	if err := json.Unmarshal(data, &body); err != nil || body.Data == nil {
+		return nil, fmt.Errorf("SimGrid %s: invalid roster response (expected a data array)", path)
+	}
+	if p := body.Pagination; p != nil && (p.Offset != 0 || p.TotalCount > len(body.Data)) {
+		return nil, fmt.Errorf("SimGrid %s: incomplete paginated roster", path)
+	}
+	rows := make([]T, 0, len(body.Data))
+	for _, row := range body.Data {
+		if row == nil {
+			return nil, fmt.Errorf("SimGrid %s: invalid roster response (null data row)", path)
+		}
+		rows = append(rows, *row)
+	}
+	return rows, nil
 }
 
 // ListUpcomingChampionships returns all upcoming multi-race championships
@@ -233,43 +254,49 @@ func (sgc *SimGridClient) GetNextRound(id string, prev config.Round) (*config.Ro
 }
 
 func (sgc *SimGridClient) BuildDriverLookup(id string) (models.DriverLookup, error) {
-	userLookup := map[string]*User{}
 	users, err := sgc.UsersForChampionship(id)
 	if err != nil {
 		return nil, err
 	}
-	for _, user := range users {
-		userLookup[fmt.Sprintf("S%s", user.SteamID)] = &user
-	}
-
-	entries, err := sgc.GetEntriesForChampionship(id)
+	registrations, err := championshipRoster[registration](sgc, id, "registrations")
 	if err != nil {
 		return nil, err
 	}
 
-	for _, entry := range entries {
-		for _, driver := range entry.Drivers {
-			if driver.FirstName == "" && driver.LastName == "" {
-				continue
-			}
-			if _, ok := userLookup[driver.PlayerID]; ok {
-				userLookup[driver.PlayerID].CarNumber = entry.CarNumber
-			} else {
-				return nil, fmt.Errorf("unknown driver: %#v", driver)
-			}
+	participants := make(map[int64]models.Driver, len(users))
+	conflicts := map[int64]bool{}
+	for _, user := range users {
+		driver := models.Driver{FirstName: user.FirstName, LastName: user.LastName, DiscordHandle: user.DiscordHandle}
+		if previous, exists := participants[user.ID]; exists && previous != driver {
+			conflicts[user.ID] = true
 		}
+		participants[user.ID] = driver
 	}
 
-	parsedUsers := models.DriverLookup{}
-	for _, user := range userLookup {
-		parsedUsers[user.CarNumber] = models.Driver{
-			FirstName:     user.FirstName,
-			LastName:      user.LastName,
-			DiscordHandle: user.DiscordHandle,
-			CarNumber:     user.CarNumber,
+	lookup := models.DriverLookup{}
+	owners := map[int]int64{}
+	for _, registration := range registrations {
+		if registration.CarNumber == nil {
+			continue
 		}
+		number := *registration.CarNumber
+		driver, exists := participants[registration.UserID]
+		switch {
+		case registration.UserID <= 0 || !exists:
+			return nil, fmt.Errorf("SimGrid championship %s: registration for car #%d has no matching participating user", id, number)
+		case conflicts[registration.UserID]:
+			return nil, fmt.Errorf("SimGrid championship %s: car #%d has conflicting participating user records", id, number)
+		case strings.TrimSpace(driver.FirstName+driver.LastName+driver.DiscordHandle) == "":
+			return nil, fmt.Errorf("SimGrid championship %s: car #%d has no participating user name or Discord handle", id, number)
+		}
+		if previous, exists := owners[number]; exists && previous != registration.UserID {
+			return nil, fmt.Errorf("SimGrid championship %s: car #%d is registered to multiple users", id, number)
+		}
+		owners[number] = registration.UserID
+		driver.CarNumber = number
+		lookup[number] = driver
 	}
-	return parsedUsers, nil
+	return lookup, nil
 }
 
 func (sgc *SimGridClient) makeRequest(method, url string) (*http.Response, error) {

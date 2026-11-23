@@ -187,7 +187,7 @@ func buildPenalizedDriverList(driverLookup models.DriverLookup, carNumbers []int
 		if driver, ok := driverLookup[carNumber]; ok {
 			driverList = append(driverList, driver)
 		} else {
-			return nil, fmt.Errorf("could not find driver %d in registered SimGrid drivers. Please double check the car number and try again. Drivers may have changed their number, or withdrawn since the last race", carNumber)
+			return nil, fmt.Errorf("could not find car #%d in SimGrid championship registrations; check the registered car number and try again", carNumber)
 		}
 	}
 	return driverList, nil
