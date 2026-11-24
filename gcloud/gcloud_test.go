@@ -175,7 +175,7 @@ var _ = Describe("generateUpdates (via GenerateBriefing)", func() {
 		}
 	})
 
-	It("includes a replaceText request for [num] with the round number", func() {
+	It("replaces the round, track, season, and briefing time placeholders", func() {
 		_, err := client.GenerateBriefing(conf, &models.Penalties{})
 		Expect(err).NotTo(HaveOccurred())
 
@@ -189,6 +189,7 @@ var _ = Describe("generateUpdates (via GenerateBriefing)", func() {
 		Expect(texts).To(ContainElement("[num]->4"))
 		Expect(texts).To(ContainElement("[Track Name]->Silverstone"))
 		Expect(texts).To(ContainElement("[SEASON]->2026"))
+		Expect(texts).To(ContainElement("[briefing time]->7:45PM Eastern/4:45PM Pacific"))
 	})
 
 	It("sets group1=ODD and group2=EVEN for odd round numbers", func() {

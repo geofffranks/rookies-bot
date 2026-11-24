@@ -3,6 +3,7 @@ package discord_test
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	dgo "github.com/disgoorg/disgo/discord"
@@ -552,7 +553,7 @@ var _ = Describe("CreateBriefingEvent", func() {
 		fakeRest.CreateGuildScheduledEventReturns(&dgo.GuildScheduledEvent{}, nil)
 	})
 
-	It("schedules the event at 7:30 PM Eastern on the next Monday", func() {
+	It("schedules the event at 7:45 PM Eastern on the next Monday", func() {
 		err := dc.CreateBriefingEvent(&conf.RoundConfig)
 		Expect(err).NotTo(HaveOccurred())
 
@@ -562,7 +563,7 @@ var _ = Describe("CreateBriefingEvent", func() {
 		scheduledTime := eventCreate.ScheduledStartTime.In(loc)
 		Expect(scheduledTime.Weekday()).To(Equal(time.Monday))
 		Expect(scheduledTime.Hour()).To(Equal(19))
-		Expect(scheduledTime.Minute()).To(Equal(30))
+		Expect(scheduledTime.Minute()).To(Equal(45))
 	})
 
 	It("returns error when GetChannel fails", func() {
@@ -708,11 +709,21 @@ var _ = Describe("BuildBriefingMessage", func() {
 		Expect(msg.Content).To(ContainSubstring("https://example.com/tracker"))
 	})
 
-	It("includes a briefing timestamp marker", func() {
+	It("announces the briefing at 7:45 PM Eastern on Monday", func() {
 		penalties := &models.Penalties{}
 		msg, err := dc.BuildBriefingMessage(penalties, "https://example.com/doc", &conf.RoundConfig)
 		Expect(err).NotTo(HaveOccurred())
-		Expect(msg.Content).To(ContainSubstring("<t:"))
+
+		_, timestamp, found := strings.Cut(msg.Content, "briefing is at <t:")
+		Expect(found).To(BeTrue())
+		var seconds int64
+		_, err = fmt.Sscanf(timestamp, "%d>", &seconds)
+		Expect(err).NotTo(HaveOccurred())
+		loc, err := time.LoadLocation("America/New_York")
+		Expect(err).NotTo(HaveOccurred())
+		announcedTime := time.Unix(seconds, 0).In(loc)
+		Expect(announcedTime.Weekday()).To(Equal(time.Monday))
+		Expect(announcedTime.Format("15:04")).To(Equal("19:45"))
 	})
 
 	It("returns error when the role is not found", func() {
