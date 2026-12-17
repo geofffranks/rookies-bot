@@ -1,5 +1,3 @@
-// File generated from our OpenAPI spec by Stainless. See CONTRIBUTING.md for details.
-
 package anthropic
 
 import (
@@ -30,6 +28,36 @@ type ErrorObjectUnion = shared.ErrorObjectUnion
 
 // This is an alias to an internal type.
 type ErrorResponse = shared.ErrorResponse
+
+// This is an alias to an internal type.
+type ErrorType = shared.ErrorType
+
+// Equals "invalid_request_error"
+const ErrorTypeInvalidRequestError = shared.ErrorTypeInvalidRequestError
+
+// Equals "authentication_error"
+const ErrorTypeAuthenticationError = shared.ErrorTypeAuthenticationError
+
+// Equals "permission_error"
+const ErrorTypePermissionError = shared.ErrorTypePermissionError
+
+// Equals "not_found_error"
+const ErrorTypeNotFoundError = shared.ErrorTypeNotFoundError
+
+// Equals "rate_limit_error"
+const ErrorTypeRateLimitError = shared.ErrorTypeRateLimitError
+
+// Equals "timeout_error"
+const ErrorTypeTimeoutError = shared.ErrorTypeTimeoutError
+
+// Equals "overloaded_error"
+const ErrorTypeOverloadedError = shared.ErrorTypeOverloadedError
+
+// Equals "api_error"
+const ErrorTypeAPIError = shared.ErrorTypeAPIError
+
+// Equals "billing_error"
+const ErrorTypeBillingError = shared.ErrorTypeBillingError
 
 // This is an alias to an internal type.
 type GatewayTimeoutError = shared.GatewayTimeoutError
@@ -70,3 +98,7 @@ const WebSearchToolResultErrorErrorCodeMaxUsesExceeded = WebSearchToolResultErro
 const WebSearchToolResultErrorErrorCodeTooManyRequests = WebSearchToolResultErrorCodeTooManyRequests
 const WebSearchToolResultErrorErrorCodeQueryTooLong = WebSearchToolResultErrorCodeQueryTooLong
 const WebSearchToolResultErrorErrorCodeRequestTooLarge = WebSearchToolResultErrorCodeRequestTooLarge
+
+// Deprecated: use [BetaCurrencyUSD]. Kept so code written before the USD
+// initialism casing continues to compile.
+const BetaCurrencyUsd = BetaCurrencyUSD

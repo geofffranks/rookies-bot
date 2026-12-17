@@ -1,4 +1,4 @@
-// Copyright 2025 Google LLC
+// Copyright 2026 Google LLC
 //
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -20,21 +20,33 @@ import (
 	"fmt"
 )
 
-func audioTranscriptionConfigToMldev(fromObject map[string]any, parentObject map[string]any, rootObject map[string]any) (toObject map[string]any, err error) {
-	toObject = make(map[string]any)
-	if InternalGetValueByPath(fromObject, []string{"languageCodes"}) != nil {
-		return nil, fmt.Errorf("languageCodes parameter is not supported in Gemini API")
-	}
-
-	return toObject, nil
-}
-
 func liveClientContentToMldev(fromObject map[string]any, parentObject map[string]any, rootObject map[string]any) (toObject map[string]any, err error) {
 	toObject = make(map[string]any)
 
 	fromTurns := InternalGetValueByPath(fromObject, []string{"turns"})
 	if fromTurns != nil {
-		fromTurns, err = applyConverterToSliceWithRoot(fromTurns.([]any), contentToMldev, rootObject)
+		fromTurns, err = InternalApplyConverterToSliceWithRoot(fromTurns.([]any), contentToMldev, rootObject)
+		if err != nil {
+			return nil, err
+		}
+
+		InternalSetValueByPath(toObject, []string{"turns"}, fromTurns)
+	}
+
+	fromTurnComplete := InternalGetValueByPath(fromObject, []string{"turnComplete"})
+	if fromTurnComplete != nil {
+		InternalSetValueByPath(toObject, []string{"turnComplete"}, fromTurnComplete)
+	}
+
+	return toObject, nil
+}
+
+func liveClientContentToVertex(fromObject map[string]any, parentObject map[string]any, rootObject map[string]any) (toObject map[string]any, err error) {
+	toObject = make(map[string]any)
+
+	fromTurns := InternalGetValueByPath(fromObject, []string{"turns"})
+	if fromTurns != nil {
+		fromTurns, err = InternalApplyConverterToSliceWithRoot(fromTurns.([]any), contentToVertex, rootObject)
 		if err != nil {
 			return nil, err
 		}
@@ -75,11 +87,6 @@ func liveClientMessageToMldev(fromObject map[string]any, parentObject map[string
 
 	fromRealtimeInput := InternalGetValueByPath(fromObject, []string{"realtimeInput"})
 	if fromRealtimeInput != nil {
-		fromRealtimeInput, err = liveClientRealtimeInputToMldev(fromRealtimeInput.(map[string]any), toObject, rootObject)
-		if err != nil {
-			return nil, err
-		}
-
 		InternalSetValueByPath(toObject, []string{"realtimeInput"}, fromRealtimeInput)
 	}
 
@@ -106,69 +113,22 @@ func liveClientMessageToVertex(fromObject map[string]any, parentObject map[strin
 
 	fromClientContent := InternalGetValueByPath(fromObject, []string{"clientContent"})
 	if fromClientContent != nil {
+		fromClientContent, err = liveClientContentToVertex(fromClientContent.(map[string]any), toObject, rootObject)
+		if err != nil {
+			return nil, err
+		}
+
 		InternalSetValueByPath(toObject, []string{"clientContent"}, fromClientContent)
 	}
 
 	fromRealtimeInput := InternalGetValueByPath(fromObject, []string{"realtimeInput"})
 	if fromRealtimeInput != nil {
-		fromRealtimeInput, err = liveClientRealtimeInputToVertex(fromRealtimeInput.(map[string]any), toObject, rootObject)
-		if err != nil {
-			return nil, err
-		}
-
 		InternalSetValueByPath(toObject, []string{"realtimeInput"}, fromRealtimeInput)
 	}
 
 	fromToolResponse := InternalGetValueByPath(fromObject, []string{"toolResponse"})
 	if fromToolResponse != nil {
 		InternalSetValueByPath(toObject, []string{"toolResponse"}, fromToolResponse)
-	}
-
-	return toObject, nil
-}
-
-func liveClientRealtimeInputToMldev(fromObject map[string]any, parentObject map[string]any, rootObject map[string]any) (toObject map[string]any, err error) {
-	toObject = make(map[string]any)
-
-	fromMediaChunks := InternalGetValueByPath(fromObject, []string{"mediaChunks"})
-	if fromMediaChunks != nil {
-		fromMediaChunks, err = applyConverterToSliceWithRoot(fromMediaChunks.([]any), blobToMldev, rootObject)
-		if err != nil {
-			return nil, err
-		}
-
-		InternalSetValueByPath(toObject, []string{"mediaChunks"}, fromMediaChunks)
-	}
-
-	fromActivityStart := InternalGetValueByPath(fromObject, []string{"activityStart"})
-	if fromActivityStart != nil {
-		InternalSetValueByPath(toObject, []string{"activityStart"}, fromActivityStart)
-	}
-
-	fromActivityEnd := InternalGetValueByPath(fromObject, []string{"activityEnd"})
-	if fromActivityEnd != nil {
-		InternalSetValueByPath(toObject, []string{"activityEnd"}, fromActivityEnd)
-	}
-
-	return toObject, nil
-}
-
-func liveClientRealtimeInputToVertex(fromObject map[string]any, parentObject map[string]any, rootObject map[string]any) (toObject map[string]any, err error) {
-	toObject = make(map[string]any)
-
-	fromMediaChunks := InternalGetValueByPath(fromObject, []string{"mediaChunks"})
-	if fromMediaChunks != nil {
-		InternalSetValueByPath(toObject, []string{"mediaChunks"}, fromMediaChunks)
-	}
-
-	fromActivityStart := InternalGetValueByPath(fromObject, []string{"activityStart"})
-	if fromActivityStart != nil {
-		InternalSetValueByPath(toObject, []string{"activityStart"}, fromActivityStart)
-	}
-
-	fromActivityEnd := InternalGetValueByPath(fromObject, []string{"activityEnd"})
-	if fromActivityEnd != nil {
-		InternalSetValueByPath(toObject, []string{"activityEnd"}, fromActivityEnd)
 	}
 
 	return toObject, nil
@@ -214,7 +174,7 @@ func liveClientSetupToMldev(fromObject map[string]any, parentObject map[string]a
 			return nil, err
 		}
 
-		fromTools, err = applyConverterToSliceWithRoot(fromTools.([]any), toolToMldev, rootObject)
+		fromTools, err = InternalApplyConverterToSliceWithRoot(fromTools.([]any), toolToMldev, rootObject)
 		if err != nil {
 			return nil, err
 		}
@@ -244,21 +204,11 @@ func liveClientSetupToMldev(fromObject map[string]any, parentObject map[string]a
 
 	fromInputAudioTranscription := InternalGetValueByPath(fromObject, []string{"inputAudioTranscription"})
 	if fromInputAudioTranscription != nil {
-		fromInputAudioTranscription, err = audioTranscriptionConfigToMldev(fromInputAudioTranscription.(map[string]any), toObject, rootObject)
-		if err != nil {
-			return nil, err
-		}
-
 		InternalSetValueByPath(toObject, []string{"inputAudioTranscription"}, fromInputAudioTranscription)
 	}
 
 	fromOutputAudioTranscription := InternalGetValueByPath(fromObject, []string{"outputAudioTranscription"})
 	if fromOutputAudioTranscription != nil {
-		fromOutputAudioTranscription, err = audioTranscriptionConfigToMldev(fromOutputAudioTranscription.(map[string]any), toObject, rootObject)
-		if err != nil {
-			return nil, err
-		}
-
 		InternalSetValueByPath(toObject, []string{"outputAudioTranscription"}, fromOutputAudioTranscription)
 	}
 
@@ -268,7 +218,32 @@ func liveClientSetupToMldev(fromObject map[string]any, parentObject map[string]a
 	}
 
 	if InternalGetValueByPath(fromObject, []string{"explicitVadSignal"}) != nil {
-		return nil, fmt.Errorf("explicitVadSignal parameter is not supported in Gemini API")
+		return nil, fmt.Errorf("explicitVadSignal parameter is only supported in Gemini Enterprise Agent Platform mode, not in Gemini Developer API mode.")
+	}
+
+	fromAvatarConfig := InternalGetValueByPath(fromObject, []string{"avatarConfig"})
+	if fromAvatarConfig != nil {
+		InternalSetValueByPath(toObject, []string{"avatarConfig"}, fromAvatarConfig)
+	}
+
+	fromSafetySettings := InternalGetValueByPath(fromObject, []string{"safetySettings"})
+	if fromSafetySettings != nil {
+		fromSafetySettings, err = InternalApplyConverterToSliceWithRoot(fromSafetySettings.([]any), safetySettingToMldev, rootObject)
+		if err != nil {
+			return nil, err
+		}
+
+		InternalSetValueByPath(toObject, []string{"safetySettings"}, fromSafetySettings)
+	}
+
+	fromHistoryConfig := InternalGetValueByPath(fromObject, []string{"historyConfig"})
+	if fromHistoryConfig != nil {
+		InternalSetValueByPath(toObject, []string{"historyConfig"}, fromHistoryConfig)
+	}
+
+	fromLabels := InternalGetValueByPath(fromObject, []string{"labels"})
+	if fromLabels != nil {
+		InternalSetValueByPath(toObject, []string{"labels"}, fromLabels)
 	}
 
 	return toObject, nil
@@ -299,6 +274,11 @@ func liveClientSetupToVertex(fromObject map[string]any, parentObject map[string]
 			return nil, err
 		}
 
+		fromSystemInstruction, err = contentToVertex(fromSystemInstruction.(map[string]any), toObject, rootObject)
+		if err != nil {
+			return nil, err
+		}
+
 		InternalSetValueByPath(toObject, []string{"systemInstruction"}, fromSystemInstruction)
 	}
 
@@ -314,7 +294,7 @@ func liveClientSetupToVertex(fromObject map[string]any, parentObject map[string]
 			return nil, err
 		}
 
-		fromTools, err = applyConverterToSliceWithRoot(fromTools.([]any), toolToVertex, rootObject)
+		fromTools, err = InternalApplyConverterToSliceWithRoot(fromTools.([]any), toolToVertex, rootObject)
 		if err != nil {
 			return nil, err
 		}
@@ -355,6 +335,25 @@ func liveClientSetupToVertex(fromObject map[string]any, parentObject map[string]
 	fromExplicitVadSignal := InternalGetValueByPath(fromObject, []string{"explicitVadSignal"})
 	if fromExplicitVadSignal != nil {
 		InternalSetValueByPath(toObject, []string{"explicitVadSignal"}, fromExplicitVadSignal)
+	}
+
+	fromAvatarConfig := InternalGetValueByPath(fromObject, []string{"avatarConfig"})
+	if fromAvatarConfig != nil {
+		InternalSetValueByPath(toObject, []string{"avatarConfig"}, fromAvatarConfig)
+	}
+
+	fromSafetySettings := InternalGetValueByPath(fromObject, []string{"safetySettings"})
+	if fromSafetySettings != nil {
+		InternalSetValueByPath(toObject, []string{"safetySettings"}, fromSafetySettings)
+	}
+
+	fromHistoryConfig := InternalGetValueByPath(fromObject, []string{"historyConfig"})
+	if fromHistoryConfig != nil {
+		InternalSetValueByPath(toObject, []string{"historyConfig"}, fromHistoryConfig)
+	}
+
+	if InternalGetValueByPath(fromObject, []string{"labels"}) != nil {
+		return nil, fmt.Errorf("labels parameter is only supported in Gemini Developer API mode, not in Gemini Enterprise Agent Platform mode.")
 	}
 
 	return toObject, nil
@@ -445,7 +444,7 @@ func liveConnectConfigToMldev(fromObject map[string]any, parentObject map[string
 			return nil, err
 		}
 
-		fromTools, err = applyConverterToSliceWithRoot(fromTools.([]any), toolToMldev, rootObject)
+		fromTools, err = InternalApplyConverterToSliceWithRoot(fromTools.([]any), toolToMldev, rootObject)
 		if err != nil {
 			return nil, err
 		}
@@ -465,21 +464,11 @@ func liveConnectConfigToMldev(fromObject map[string]any, parentObject map[string
 
 	fromInputAudioTranscription := InternalGetValueByPath(fromObject, []string{"inputAudioTranscription"})
 	if fromInputAudioTranscription != nil {
-		fromInputAudioTranscription, err = audioTranscriptionConfigToMldev(fromInputAudioTranscription.(map[string]any), toObject, rootObject)
-		if err != nil {
-			return nil, err
-		}
-
 		InternalSetValueByPath(parentObject, []string{"setup", "inputAudioTranscription"}, fromInputAudioTranscription)
 	}
 
 	fromOutputAudioTranscription := InternalGetValueByPath(fromObject, []string{"outputAudioTranscription"})
 	if fromOutputAudioTranscription != nil {
-		fromOutputAudioTranscription, err = audioTranscriptionConfigToMldev(fromOutputAudioTranscription.(map[string]any), toObject, rootObject)
-		if err != nil {
-			return nil, err
-		}
-
 		InternalSetValueByPath(parentObject, []string{"setup", "outputAudioTranscription"}, fromOutputAudioTranscription)
 	}
 
@@ -499,7 +488,27 @@ func liveConnectConfigToMldev(fromObject map[string]any, parentObject map[string
 	}
 
 	if InternalGetValueByPath(fromObject, []string{"explicitVadSignal"}) != nil {
-		return nil, fmt.Errorf("explicitVadSignal parameter is not supported in Gemini API")
+		return nil, fmt.Errorf("explicitVadSignal parameter is only supported in Gemini Enterprise Agent Platform mode, not in Gemini Developer API mode.")
+	}
+
+	fromAvatarConfig := InternalGetValueByPath(fromObject, []string{"avatarConfig"})
+	if fromAvatarConfig != nil {
+		InternalSetValueByPath(parentObject, []string{"setup", "avatarConfig"}, fromAvatarConfig)
+	}
+
+	fromSafetySettings := InternalGetValueByPath(fromObject, []string{"safetySettings"})
+	if fromSafetySettings != nil {
+		fromSafetySettings, err = InternalApplyConverterToSliceWithRoot(fromSafetySettings.([]any), safetySettingToMldev, rootObject)
+		if err != nil {
+			return nil, err
+		}
+
+		InternalSetValueByPath(parentObject, []string{"setup", "safetySettings"}, fromSafetySettings)
+	}
+
+	fromTranslationConfig := InternalGetValueByPath(fromObject, []string{"translationConfig"})
+	if fromTranslationConfig != nil {
+		InternalSetValueByPath(parentObject, []string{"setup", "generationConfig", "translationConfig"}, fromTranslationConfig)
 	}
 
 	return toObject, nil
@@ -550,6 +559,11 @@ func liveConnectConfigToVertex(fromObject map[string]any, parentObject map[strin
 			return nil, err
 		}
 
+		fromSpeechConfig, err = speechConfigToVertex(fromSpeechConfig.(map[string]any), toObject, rootObject)
+		if err != nil {
+			return nil, err
+		}
+
 		InternalSetValueByPath(parentObject, []string{"setup", "generationConfig", "speechConfig"}, fromSpeechConfig)
 	}
 
@@ -570,6 +584,11 @@ func liveConnectConfigToVertex(fromObject map[string]any, parentObject map[strin
 			return nil, err
 		}
 
+		fromSystemInstruction, err = contentToVertex(fromSystemInstruction.(map[string]any), toObject, rootObject)
+		if err != nil {
+			return nil, err
+		}
+
 		InternalSetValueByPath(parentObject, []string{"setup", "systemInstruction"}, fromSystemInstruction)
 	}
 
@@ -585,7 +604,7 @@ func liveConnectConfigToVertex(fromObject map[string]any, parentObject map[strin
 			return nil, err
 		}
 
-		fromTools, err = applyConverterToSliceWithRoot(fromTools.([]any), toolToVertex, rootObject)
+		fromTools, err = InternalApplyConverterToSliceWithRoot(fromTools.([]any), toolToVertex, rootObject)
 		if err != nil {
 			return nil, err
 		}
@@ -626,6 +645,21 @@ func liveConnectConfigToVertex(fromObject map[string]any, parentObject map[strin
 	fromExplicitVadSignal := InternalGetValueByPath(fromObject, []string{"explicitVadSignal"})
 	if fromExplicitVadSignal != nil {
 		InternalSetValueByPath(parentObject, []string{"setup", "explicitVadSignal"}, fromExplicitVadSignal)
+	}
+
+	fromAvatarConfig := InternalGetValueByPath(fromObject, []string{"avatarConfig"})
+	if fromAvatarConfig != nil {
+		InternalSetValueByPath(parentObject, []string{"setup", "avatarConfig"}, fromAvatarConfig)
+	}
+
+	fromSafetySettings := InternalGetValueByPath(fromObject, []string{"safetySettings"})
+	if fromSafetySettings != nil {
+		InternalSetValueByPath(parentObject, []string{"setup", "safetySettings"}, fromSafetySettings)
+	}
+
+	fromTranslationConfig := InternalGetValueByPath(fromObject, []string{"translationConfig"})
+	if fromTranslationConfig != nil {
+		InternalSetValueByPath(parentObject, []string{"setup", "generationConfig", "translationConfig"}, fromTranslationConfig)
 	}
 
 	return toObject, nil
@@ -693,22 +727,12 @@ func liveSendRealtimeInputParametersToMldev(fromObject map[string]any, parentObj
 			return nil, err
 		}
 
-		fromMedia, err = applyConverterToSliceWithRoot(fromMedia.([]any), blobToMldev, rootObject)
-		if err != nil {
-			return nil, err
-		}
-
 		InternalSetValueByPath(toObject, []string{"mediaChunks"}, fromMedia)
 	}
 
 	fromAudio := InternalGetValueByPath(fromObject, []string{"audio"})
 	if fromAudio != nil {
 		fromAudio, err = InternalTAudioBlob(fromAudio)
-		if err != nil {
-			return nil, err
-		}
-
-		fromAudio, err = blobToMldev(fromAudio.(map[string]any), toObject, rootObject)
 		if err != nil {
 			return nil, err
 		}
@@ -724,11 +748,6 @@ func liveSendRealtimeInputParametersToMldev(fromObject map[string]any, parentObj
 	fromVideo := InternalGetValueByPath(fromObject, []string{"video"})
 	if fromVideo != nil {
 		fromVideo, err = InternalTImageBlob(fromVideo)
-		if err != nil {
-			return nil, err
-		}
-
-		fromVideo, err = blobToMldev(fromVideo.(map[string]any), toObject, rootObject)
 		if err != nil {
 			return nil, err
 		}
@@ -936,7 +955,7 @@ func sessionResumptionConfigToMldev(fromObject map[string]any, parentObject map[
 	}
 
 	if InternalGetValueByPath(fromObject, []string{"transparent"}) != nil {
-		return nil, fmt.Errorf("transparent parameter is not supported in Gemini API")
+		return nil, fmt.Errorf("transparent parameter is only supported in Gemini Enterprise Agent Platform mode, not in Gemini Developer API mode.")
 	}
 
 	return toObject, nil
@@ -1011,6 +1030,11 @@ func voiceActivityFromMldev(fromObject map[string]any, parentObject map[string]a
 		InternalSetValueByPath(toObject, []string{"voiceActivityType"}, fromVoiceActivityType)
 	}
 
+	fromAudioOffset := InternalGetValueByPath(fromObject, []string{"audioOffset"})
+	if fromAudioOffset != nil {
+		InternalSetValueByPath(toObject, []string{"audioOffset"}, fromAudioOffset)
+	}
+
 	return toObject, nil
 }
 
@@ -1020,6 +1044,11 @@ func voiceActivityFromVertex(fromObject map[string]any, parentObject map[string]
 	fromVoiceActivityType := InternalGetValueByPath(fromObject, []string{"type"})
 	if fromVoiceActivityType != nil {
 		InternalSetValueByPath(toObject, []string{"voiceActivityType"}, fromVoiceActivityType)
+	}
+
+	fromAudioOffset := InternalGetValueByPath(fromObject, []string{"audioOffset"})
+	if fromAudioOffset != nil {
+		InternalSetValueByPath(toObject, []string{"audioOffset"}, fromAudioOffset)
 	}
 
 	return toObject, nil

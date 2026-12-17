@@ -46,6 +46,7 @@
 - G122 — Filesystem TOCTOU race risk in `filepath.Walk/WalkDir` callbacks (**SSA**)
 - G123 — TLS resumption may bypass `VerifyPeerCertificate` when `VerifyConnection` is unset (**SSA**)
 - G124 — Insecure HTTP cookie configuration missing Secure, HttpOnly, or SameSite attributes (**SSA**)
+- G125 — Detect unescaped elements in url.JoinPath calls (**AST**)
 
 ### G2xx: Injection Patterns
 
@@ -101,6 +102,7 @@
 - G707 — SMTP command/header injection via taint analysis (**Taint**)
 - G708 — Server-side template injection via `text/template` (**Taint**)
 - G709 — Unsafe deserialization of untrusted data (**Taint**)
+- G710 — Open redirect via taint analysis (**Taint**)
 
 _Note: Implementation types used in this document:_
 - **AST**: rule implemented in `rules/` and evaluated on AST patterns
