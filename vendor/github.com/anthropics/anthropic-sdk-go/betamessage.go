@@ -1,5 +1,3 @@
-// File generated from our OpenAPI spec by Stainless. See CONTRIBUTING.md for details.
-
 package anthropic
 
 import (
@@ -8,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/anthropics/anthropic-sdk-go/internal/apijson"
@@ -48,14 +47,28 @@ func NewBetaMessageService(opts ...option.RequestOption) (r BetaMessageService) 
 // conversations.
 //
 // Learn more about the Messages API in our
-// [user guide](https://docs.claude.com/en/docs/initial-setup)
+// [user guide](https://platform.claude.com/docs/en/get-started)
 //
 // Note: If you choose to set a timeout for this request, we recommend 10 minutes.
 func (r *BetaMessageService) New(ctx context.Context, params BetaMessageNewParams, opts ...option.RequestOption) (res *BetaMessage, err error) {
-	for _, v := range params.Betas {
-		opts = append(opts, option.WithHeaderAdd("anthropic-beta", fmt.Sprintf("%v", v)))
+	if len(params.Betas) > 0 {
+		headerValues := make([]string, len(params.Betas))
+		for i, v := range params.Betas {
+			headerValues[i] = fmt.Sprintf("%v", v)
+		}
+		opts = append(opts, requestconfig.RequestOptionFunc(func(cfg *requestconfig.RequestConfig) error {
+			cfg.Request.Header.Set("anthropic-beta", strings.Join(append(headerValues, cfg.Request.Header.Values("anthropic-beta")...), ","))
+			return nil
+		}))
+	}
+	if !param.IsOmitted(params.UserProfileID) {
+		opts = append(opts, option.WithHeader("anthropic-user-profile-id", fmt.Sprintf("%v", params.UserProfileID.Value)))
+	}
+	if !param.IsOmitted(params.WorkspaceID) {
+		opts = append(opts, option.WithHeader("anthropic-workspace-id", fmt.Sprintf("%v", params.WorkspaceID.Value)))
 	}
 	opts = slices.Concat(r.Options, opts)
+	warnIfThinkingEnabled(params.Model, params.Thinking.OfEnabled != nil)
 
 	// For non-streaming requests, calculate the appropriate timeout based on maxTokens
 	// and check against model-specific limits
@@ -66,8 +79,17 @@ func (r *BetaMessageService) New(ctx context.Context, params BetaMessageNewParam
 	opts = append(opts, option.WithRequestTimeout(timeout))
 
 	path := "v1/messages?beta=true"
+	opts = append(opts, requestconfig.WithSpan("anthropic.messages.create", "/v1/messages"), betaMessagesCreateSpan(params, &res))
 	err = requestconfig.ExecuteNewRequest(ctx, http.MethodPost, path, params, &res, opts...)
-	return
+	if err != nil {
+		return nil, err
+	}
+	if dest, ok := outputFormatDest(params); ok {
+		if parseErr := parseOutputContent(res, dest); parseErr != nil {
+			return res, parseErr
+		}
+	}
+	return res, err
 }
 
 // Send a structured list of input messages with text and/or image content, and the
@@ -77,7 +99,7 @@ func (r *BetaMessageService) New(ctx context.Context, params BetaMessageNewParam
 // conversations.
 //
 // Learn more about the Messages API in our
-// [user guide](https://docs.claude.com/en/docs/initial-setup)
+// [user guide](https://platform.claude.com/docs/en/get-started)
 //
 // Note: If you choose to set a timeout for this request, we recommend 10 minutes.
 func (r *BetaMessageService) NewStreaming(ctx context.Context, params BetaMessageNewParams, opts ...option.RequestOption) (stream *ssestream.Stream[BetaRawMessageStreamEventUnion]) {
@@ -85,12 +107,27 @@ func (r *BetaMessageService) NewStreaming(ctx context.Context, params BetaMessag
 		raw *http.Response
 		err error
 	)
-	for _, v := range params.Betas {
-		opts = append(opts, option.WithHeaderAdd("anthropic-beta", fmt.Sprintf("%v", v)))
+	if len(params.Betas) > 0 {
+		headerValues := make([]string, len(params.Betas))
+		for i, v := range params.Betas {
+			headerValues[i] = fmt.Sprintf("%v", v)
+		}
+		opts = append(opts, requestconfig.RequestOptionFunc(func(cfg *requestconfig.RequestConfig) error {
+			cfg.Request.Header.Set("anthropic-beta", strings.Join(append(headerValues, cfg.Request.Header.Values("anthropic-beta")...), ","))
+			return nil
+		}))
+	}
+	if !param.IsOmitted(params.UserProfileID) {
+		opts = append(opts, option.WithHeader("anthropic-user-profile-id", fmt.Sprintf("%v", params.UserProfileID.Value)))
+	}
+	if !param.IsOmitted(params.WorkspaceID) {
+		opts = append(opts, option.WithHeader("anthropic-workspace-id", fmt.Sprintf("%v", params.WorkspaceID.Value)))
 	}
 	opts = slices.Concat(r.Options, opts)
+	warnIfThinkingEnabled(params.Model, params.Thinking.OfEnabled != nil)
 	opts = append(opts, option.WithJSONSet("stream", true))
 	path := "v1/messages?beta=true"
+	opts = append(opts, requestconfig.WithSpan("anthropic.messages.create", "/v1/messages"), betaMessagesCreateSpan(params, nil))
 	err = requestconfig.ExecuteNewRequest(ctx, http.MethodPost, path, params, &raw, opts...)
 	return ssestream.NewStream[BetaRawMessageStreamEventUnion](ssestream.NewDecoder(raw), err)
 }
@@ -101,16 +138,492 @@ func (r *BetaMessageService) NewStreaming(ctx context.Context, params BetaMessag
 // including tools, images, and documents, without creating it.
 //
 // Learn more about token counting in our
-// [user guide](https://docs.claude.com/en/docs/build-with-claude/token-counting)
+// [user guide](https://platform.claude.com/docs/en/build-with-claude/token-counting)
 func (r *BetaMessageService) CountTokens(ctx context.Context, params BetaMessageCountTokensParams, opts ...option.RequestOption) (res *BetaMessageTokensCount, err error) {
-	for _, v := range params.Betas {
-		opts = append(opts, option.WithHeaderAdd("anthropic-beta", fmt.Sprintf("%v", v)))
+	if len(params.Betas) > 0 {
+		headerValues := make([]string, len(params.Betas))
+		for i, v := range params.Betas {
+			headerValues[i] = fmt.Sprintf("%v", v)
+		}
+		opts = append(opts, requestconfig.RequestOptionFunc(func(cfg *requestconfig.RequestConfig) error {
+			cfg.Request.Header.Set("anthropic-beta", strings.Join(append(headerValues, cfg.Request.Header.Values("anthropic-beta")...), ","))
+			return nil
+		}))
+	}
+	if !param.IsOmitted(params.UserProfileID) {
+		opts = append(opts, option.WithHeader("anthropic-user-profile-id", fmt.Sprintf("%v", params.UserProfileID.Value)))
+	}
+	if !param.IsOmitted(params.WorkspaceID) {
+		opts = append(opts, option.WithHeader("anthropic-workspace-id", fmt.Sprintf("%v", params.WorkspaceID.Value)))
 	}
 	opts = slices.Concat(r.Options, opts)
 	path := "v1/messages/count_tokens?beta=true"
+	opts = append(opts, requestconfig.WithSpan("anthropic.messages.count_tokens", "/v1/messages/count_tokens"), countTokensSpan(string(params.Model), &res, func(count *BetaMessageTokensCount) int64 { return count.InputTokens }))
 	err = requestconfig.ExecuteNewRequest(ctx, http.MethodPost, path, params, &res, opts...)
+	return res, err
+}
+
+// Token usage for an advisor sub-inference iteration.
+type BetaAdvisorMessageIterationUsage struct {
+	// Breakdown of cached tokens by TTL
+	CacheCreation BetaCacheCreation `json:"cache_creation" api:"required"`
+	// The number of input tokens used to create the cache entry.
+	CacheCreationInputTokens int64 `json:"cache_creation_input_tokens" api:"required"`
+	// The number of input tokens read from the cache.
+	CacheReadInputTokens int64 `json:"cache_read_input_tokens" api:"required"`
+	// The number of input tokens which were used.
+	InputTokens int64 `json:"input_tokens" api:"required"`
+	// The model that will complete your prompt.
+	//
+	// See [models](https://docs.anthropic.com/en/docs/models-overview) for additional
+	// details and options.
+	Model Model `json:"model" api:"required"`
+	// The number of output tokens which were used.
+	OutputTokens int64 `json:"output_tokens" api:"required"`
+	// Usage for an advisor sub-inference iteration
+	Type constant.AdvisorMessage `json:"type" default:"advisor_message"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		CacheCreation            respjson.Field
+		CacheCreationInputTokens respjson.Field
+		CacheReadInputTokens     respjson.Field
+		InputTokens              respjson.Field
+		Model                    respjson.Field
+		OutputTokens             respjson.Field
+		Type                     respjson.Field
+		ExtraFields              map[string]respjson.Field
+		raw                      string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaAdvisorMessageIterationUsage) RawJSON() string { return r.JSON.raw }
+func (r *BetaAdvisorMessageIterationUsage) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaAdvisorRedactedResultBlock struct {
+	// Opaque blob containing the advisor's output. Round-trip verbatim; do not inspect
+	// or modify.
+	EncryptedContent string `json:"encrypted_content" api:"required"`
+	// The advisor sub-inference's stop reason (same values as the top-level message
+	// `stop_reason`).
+	StopReason string                         `json:"stop_reason" api:"required"`
+	Type       constant.AdvisorRedactedResult `json:"type" default:"advisor_redacted_result"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		EncryptedContent respjson.Field
+		StopReason       respjson.Field
+		Type             respjson.Field
+		ExtraFields      map[string]respjson.Field
+		raw              string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaAdvisorRedactedResultBlock) RawJSON() string { return r.JSON.raw }
+func (r *BetaAdvisorRedactedResultBlock) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// The properties EncryptedContent, Type are required.
+type BetaAdvisorRedactedResultBlockParam struct {
+	// Opaque blob produced by a prior response; must be round-tripped verbatim.
+	EncryptedContent string            `json:"encrypted_content" api:"required"`
+	StopReason       param.Opt[string] `json:"stop_reason,omitzero"`
+	// This field can be elided, and will marshal its zero value as
+	// "advisor_redacted_result".
+	Type constant.AdvisorRedactedResult `json:"type" default:"advisor_redacted_result"`
+	paramObj
+}
+
+func (r BetaAdvisorRedactedResultBlockParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaAdvisorRedactedResultBlockParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaAdvisorRedactedResultBlockParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaAdvisorResultBlock struct {
+	// The advisor sub-inference's stop reason (same values as the top-level message
+	// `stop_reason`). `max_tokens` indicates the advisor's output was truncated at the
+	// tool's `max_tokens` value or the advisor model's policy cap.
+	StopReason string                 `json:"stop_reason" api:"required"`
+	Text       string                 `json:"text" api:"required"`
+	Type       constant.AdvisorResult `json:"type" default:"advisor_result"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		StopReason  respjson.Field
+		Text        respjson.Field
+		Type        respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaAdvisorResultBlock) RawJSON() string { return r.JSON.raw }
+func (r *BetaAdvisorResultBlock) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// The properties Text, Type are required.
+type BetaAdvisorResultBlockParam struct {
+	Text       string            `json:"text" api:"required"`
+	StopReason param.Opt[string] `json:"stop_reason,omitzero"`
+	// This field can be elided, and will marshal its zero value as "advisor_result".
+	Type constant.AdvisorResult `json:"type" default:"advisor_result"`
+	paramObj
+}
+
+func (r BetaAdvisorResultBlockParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaAdvisorResultBlockParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaAdvisorResultBlockParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaAdvisorTool20260301 struct {
+	// The model that will complete your prompt.
+	//
+	// See [models](https://docs.anthropic.com/en/docs/models-overview) for additional
+	// details and options.
+	Model Model `json:"model" api:"required"`
+	// Name of the tool.
+	//
+	// This is how the tool will be called by the model and in `tool_use` blocks.
+	Name constant.Advisor         `json:"name" default:"advisor"`
+	Type constant.Advisor20260301 `json:"type" default:"advisor_20260301"`
+	// Any of "direct", "code_execution_20250825", "code_execution_20260120",
+	// "code_execution_20260521".
+	AllowedCallers []string `json:"allowed_callers"`
+	// Create a cache control breakpoint at this content block.
+	CacheControl BetaCacheControlEphemeral `json:"cache_control" api:"nullable"`
+	// Caching for the advisor's own prompt. When set, each advisor call writes a cache
+	// entry at the given TTL so subsequent calls in the same conversation read the
+	// stable prefix. When omitted, the advisor prompt is not cached.
+	Caching BetaCacheControlEphemeral `json:"caching" api:"nullable"`
+	// If true, tool will not be included in initial system prompt. Only loaded when
+	// returned via tool_reference from tool search.
+	DeferLoading bool `json:"defer_loading"`
+	// Bounds the advisor's total output (thinking + text) per call. When the advisor
+	// hits this cap, the returned advisor_result or advisor_redacted_result block
+	// carries stop_reason='max_tokens', and a truncation note is appended to the
+	// advice text the worker model sees (inside the encrypted blob in redacted mode).
+	// When set, the server also emits a remaining-tokens budget block in the advisor's
+	// prompt so the advisor self-shapes toward the cap. When omitted, the advisor
+	// model's default output cap applies and no budget block is emitted.
+	MaxTokens int64 `json:"max_tokens" api:"nullable"`
+	// Maximum number of times the tool can be used in the API request.
+	MaxUses int64 `json:"max_uses" api:"nullable"`
+	// When true, guarantees schema validation on tool names and inputs
+	Strict bool `json:"strict"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Model          respjson.Field
+		Name           respjson.Field
+		Type           respjson.Field
+		AllowedCallers respjson.Field
+		CacheControl   respjson.Field
+		Caching        respjson.Field
+		DeferLoading   respjson.Field
+		MaxTokens      respjson.Field
+		MaxUses        respjson.Field
+		Strict         respjson.Field
+		ExtraFields    map[string]respjson.Field
+		raw            string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaAdvisorTool20260301) RawJSON() string { return r.JSON.raw }
+func (r *BetaAdvisorTool20260301) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaAdvisorTool20260301 to a BetaAdvisorTool20260301Param.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaAdvisorTool20260301Param.Overrides()
+func (r BetaAdvisorTool20260301) ToParam() BetaAdvisorTool20260301Param {
+	return param.Override[BetaAdvisorTool20260301Param](json.RawMessage(r.RawJSON()))
+}
+
+// The properties Model, Name, Type are required.
+type BetaAdvisorTool20260301Param struct {
+	// The model that will complete your prompt.
+	//
+	// See [models](https://docs.anthropic.com/en/docs/models-overview) for additional
+	// details and options.
+	Model Model `json:"model,omitzero" api:"required"`
+	// Bounds the advisor's total output (thinking + text) per call. When the advisor
+	// hits this cap, the returned advisor_result or advisor_redacted_result block
+	// carries stop_reason='max_tokens', and a truncation note is appended to the
+	// advice text the worker model sees (inside the encrypted blob in redacted mode).
+	// When set, the server also emits a remaining-tokens budget block in the advisor's
+	// prompt so the advisor self-shapes toward the cap. When omitted, the advisor
+	// model's default output cap applies and no budget block is emitted.
+	MaxTokens param.Opt[int64] `json:"max_tokens,omitzero"`
+	// Maximum number of times the tool can be used in the API request.
+	MaxUses param.Opt[int64] `json:"max_uses,omitzero"`
+	// If true, tool will not be included in initial system prompt. Only loaded when
+	// returned via tool_reference from tool search.
+	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
+	// When true, guarantees schema validation on tool names and inputs
+	Strict param.Opt[bool] `json:"strict,omitzero"`
+	// Any of "direct", "code_execution_20250825", "code_execution_20260120",
+	// "code_execution_20260521".
+	AllowedCallers []string `json:"allowed_callers,omitzero"`
+	// Create a cache control breakpoint at this content block.
+	CacheControl BetaCacheControlEphemeralParam `json:"cache_control,omitzero"`
+	// Caching for the advisor's own prompt. When set, each advisor call writes a cache
+	// entry at the given TTL so subsequent calls in the same conversation read the
+	// stable prefix. When omitted, the advisor prompt is not cached.
+	Caching BetaCacheControlEphemeralParam `json:"caching,omitzero"`
+	// Name of the tool.
+	//
+	// This is how the tool will be called by the model and in `tool_use` blocks.
+	//
+	// This field can be elided, and will marshal its zero value as "advisor".
+	Name constant.Advisor `json:"name" default:"advisor"`
+	// This field can be elided, and will marshal its zero value as "advisor_20260301".
+	Type constant.Advisor20260301 `json:"type" default:"advisor_20260301"`
+	paramObj
+}
+
+func (r BetaAdvisorTool20260301Param) MarshalJSON() (data []byte, err error) {
+	type shadow BetaAdvisorTool20260301Param
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaAdvisorTool20260301Param) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaAdvisorToolResultBlock struct {
+	Content   BetaAdvisorToolResultBlockContentUnion `json:"content" api:"required"`
+	ToolUseID string                                 `json:"tool_use_id" api:"required"`
+	Type      constant.AdvisorToolResult             `json:"type" default:"advisor_tool_result"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Content     respjson.Field
+		ToolUseID   respjson.Field
+		Type        respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaAdvisorToolResultBlock) RawJSON() string { return r.JSON.raw }
+func (r *BetaAdvisorToolResultBlock) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// BetaAdvisorToolResultBlockContentUnion contains all possible properties and
+// values from [BetaAdvisorToolResultError], [BetaAdvisorResultBlock],
+// [BetaAdvisorRedactedResultBlock].
+//
+// Use the methods beginning with 'As' to cast the union to one of its variants.
+type BetaAdvisorToolResultBlockContentUnion struct {
+	// This field is from variant [BetaAdvisorToolResultError].
+	ErrorCode  BetaAdvisorToolResultErrorErrorCode `json:"error_code"`
+	Type       string                              `json:"type"`
+	StopReason string                              `json:"stop_reason"`
+	// This field is from variant [BetaAdvisorResultBlock].
+	Text string `json:"text"`
+	// This field is from variant [BetaAdvisorRedactedResultBlock].
+	EncryptedContent string `json:"encrypted_content"`
+	JSON             struct {
+		ErrorCode        respjson.Field
+		Type             respjson.Field
+		StopReason       respjson.Field
+		Text             respjson.Field
+		EncryptedContent respjson.Field
+		raw              string
+	} `json:"-"`
+}
+
+func (u BetaAdvisorToolResultBlockContentUnion) AsResponseAdvisorToolResultError() (v BetaAdvisorToolResultError) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
 	return
 }
+
+func (u BetaAdvisorToolResultBlockContentUnion) AsResponseAdvisorResultBlock() (v BetaAdvisorResultBlock) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaAdvisorToolResultBlockContentUnion) AsResponseAdvisorRedactedResultBlock() (v BetaAdvisorRedactedResultBlock) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+// Returns the unmodified JSON received from the API
+func (u BetaAdvisorToolResultBlockContentUnion) RawJSON() string { return u.JSON.raw }
+
+func (r *BetaAdvisorToolResultBlockContentUnion) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// The properties Content, ToolUseID, Type are required.
+type BetaAdvisorToolResultBlockParam struct {
+	Content   BetaAdvisorToolResultBlockParamContentUnion `json:"content,omitzero" api:"required"`
+	ToolUseID string                                      `json:"tool_use_id" api:"required"`
+	// Create a cache control breakpoint at this content block.
+	CacheControl BetaCacheControlEphemeralParam `json:"cache_control,omitzero"`
+	// This field can be elided, and will marshal its zero value as
+	// "advisor_tool_result".
+	Type constant.AdvisorToolResult `json:"type" default:"advisor_tool_result"`
+	paramObj
+}
+
+func (r BetaAdvisorToolResultBlockParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaAdvisorToolResultBlockParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaAdvisorToolResultBlockParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Only one field can be non-zero.
+//
+// Use [param.IsOmitted] to confirm if a field is set.
+type BetaAdvisorToolResultBlockParamContentUnion struct {
+	OfRequestAdvisorToolResultError     *BetaAdvisorToolResultErrorParam     `json:",omitzero,inline"`
+	OfRequestAdvisorResultBlock         *BetaAdvisorResultBlockParam         `json:",omitzero,inline"`
+	OfRequestAdvisorRedactedResultBlock *BetaAdvisorRedactedResultBlockParam `json:",omitzero,inline"`
+	paramUnion
+}
+
+func (u BetaAdvisorToolResultBlockParamContentUnion) MarshalJSON() ([]byte, error) {
+	return param.MarshalUnion(u, u.OfRequestAdvisorToolResultError, u.OfRequestAdvisorResultBlock, u.OfRequestAdvisorRedactedResultBlock)
+}
+func (u *BetaAdvisorToolResultBlockParamContentUnion) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, u)
+}
+
+func (u *BetaAdvisorToolResultBlockParamContentUnion) asAny() any {
+	if !param.IsOmitted(u.OfRequestAdvisorToolResultError) {
+		return u.OfRequestAdvisorToolResultError
+	} else if !param.IsOmitted(u.OfRequestAdvisorResultBlock) {
+		return u.OfRequestAdvisorResultBlock
+	} else if !param.IsOmitted(u.OfRequestAdvisorRedactedResultBlock) {
+		return u.OfRequestAdvisorRedactedResultBlock
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u BetaAdvisorToolResultBlockParamContentUnion) GetErrorCode() *string {
+	if vt := u.OfRequestAdvisorToolResultError; vt != nil {
+		return (*string)(&vt.ErrorCode)
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u BetaAdvisorToolResultBlockParamContentUnion) GetText() *string {
+	if vt := u.OfRequestAdvisorResultBlock; vt != nil {
+		return &vt.Text
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u BetaAdvisorToolResultBlockParamContentUnion) GetEncryptedContent() *string {
+	if vt := u.OfRequestAdvisorRedactedResultBlock; vt != nil {
+		return &vt.EncryptedContent
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u BetaAdvisorToolResultBlockParamContentUnion) GetType() *string {
+	if vt := u.OfRequestAdvisorToolResultError; vt != nil {
+		return paramutil.AddrOrDefault(vt.Type)
+	} else if vt := u.OfRequestAdvisorResultBlock; vt != nil {
+		return paramutil.AddrOrDefault(vt.Type)
+	} else if vt := u.OfRequestAdvisorRedactedResultBlock; vt != nil {
+		return paramutil.AddrOrDefault(vt.Type)
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u BetaAdvisorToolResultBlockParamContentUnion) GetStopReason() *string {
+	if vt := u.OfRequestAdvisorResultBlock; vt != nil && vt.StopReason.Valid() {
+		return &vt.StopReason.Value
+	} else if vt := u.OfRequestAdvisorRedactedResultBlock; vt != nil && vt.StopReason.Valid() {
+		return &vt.StopReason.Value
+	}
+	return nil
+}
+
+type BetaAdvisorToolResultError struct {
+	// Any of "max_uses_exceeded", "prompt_too_long", "too_many_requests",
+	// "overloaded", "unavailable", "execution_time_exceeded", "model_not_found".
+	ErrorCode BetaAdvisorToolResultErrorErrorCode `json:"error_code" api:"required"`
+	Type      constant.AdvisorToolResultError     `json:"type" default:"advisor_tool_result_error"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ErrorCode   respjson.Field
+		Type        respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaAdvisorToolResultError) RawJSON() string { return r.JSON.raw }
+func (r *BetaAdvisorToolResultError) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaAdvisorToolResultErrorErrorCode string
+
+const (
+	BetaAdvisorToolResultErrorErrorCodeMaxUsesExceeded       BetaAdvisorToolResultErrorErrorCode = "max_uses_exceeded"
+	BetaAdvisorToolResultErrorErrorCodePromptTooLong         BetaAdvisorToolResultErrorErrorCode = "prompt_too_long"
+	BetaAdvisorToolResultErrorErrorCodeTooManyRequests       BetaAdvisorToolResultErrorErrorCode = "too_many_requests"
+	BetaAdvisorToolResultErrorErrorCodeOverloaded            BetaAdvisorToolResultErrorErrorCode = "overloaded"
+	BetaAdvisorToolResultErrorErrorCodeUnavailable           BetaAdvisorToolResultErrorErrorCode = "unavailable"
+	BetaAdvisorToolResultErrorErrorCodeExecutionTimeExceeded BetaAdvisorToolResultErrorErrorCode = "execution_time_exceeded"
+	BetaAdvisorToolResultErrorErrorCodeModelNotFound         BetaAdvisorToolResultErrorErrorCode = "model_not_found"
+)
+
+// The properties ErrorCode, Type are required.
+type BetaAdvisorToolResultErrorParam struct {
+	// Any of "max_uses_exceeded", "prompt_too_long", "too_many_requests",
+	// "overloaded", "unavailable", "execution_time_exceeded", "model_not_found".
+	ErrorCode BetaAdvisorToolResultErrorParamErrorCode `json:"error_code,omitzero" api:"required"`
+	// This field can be elided, and will marshal its zero value as
+	// "advisor_tool_result_error".
+	Type constant.AdvisorToolResultError `json:"type" default:"advisor_tool_result_error"`
+	paramObj
+}
+
+func (r BetaAdvisorToolResultErrorParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaAdvisorToolResultErrorParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaAdvisorToolResultErrorParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaAdvisorToolResultErrorParamErrorCode string
+
+const (
+	BetaAdvisorToolResultErrorParamErrorCodeMaxUsesExceeded       BetaAdvisorToolResultErrorParamErrorCode = "max_uses_exceeded"
+	BetaAdvisorToolResultErrorParamErrorCodePromptTooLong         BetaAdvisorToolResultErrorParamErrorCode = "prompt_too_long"
+	BetaAdvisorToolResultErrorParamErrorCodeTooManyRequests       BetaAdvisorToolResultErrorParamErrorCode = "too_many_requests"
+	BetaAdvisorToolResultErrorParamErrorCodeOverloaded            BetaAdvisorToolResultErrorParamErrorCode = "overloaded"
+	BetaAdvisorToolResultErrorParamErrorCodeUnavailable           BetaAdvisorToolResultErrorParamErrorCode = "unavailable"
+	BetaAdvisorToolResultErrorParamErrorCodeExecutionTimeExceeded BetaAdvisorToolResultErrorParamErrorCode = "execution_time_exceeded"
+	BetaAdvisorToolResultErrorParamErrorCodeModelNotFound         BetaAdvisorToolResultErrorParamErrorCode = "model_not_found"
+)
 
 func NewBetaAllThinkingTurnsParam() BetaAllThinkingTurnsParam {
 	return BetaAllThinkingTurnsParam{
@@ -121,7 +634,7 @@ func NewBetaAllThinkingTurnsParam() BetaAllThinkingTurnsParam {
 // This struct has a constant value, construct it with
 // [NewBetaAllThinkingTurnsParam].
 type BetaAllThinkingTurnsParam struct {
-	Type constant.All `json:"type,required"`
+	Type constant.All `json:"type" default:"all"`
 	paramObj
 }
 
@@ -135,11 +648,11 @@ func (r *BetaAllThinkingTurnsParam) UnmarshalJSON(data []byte) error {
 
 // The properties Data, MediaType, Type are required.
 type BetaBase64ImageSourceParam struct {
-	Data string `json:"data,required" format:"byte"`
+	Data string `json:"data" api:"required" format:"byte"`
 	// Any of "image/jpeg", "image/png", "image/gif", "image/webp".
-	MediaType BetaBase64ImageSourceMediaType `json:"media_type,omitzero,required"`
+	MediaType BetaBase64ImageSourceMediaType `json:"media_type,omitzero" api:"required"`
 	// This field can be elided, and will marshal its zero value as "base64".
-	Type constant.Base64 `json:"type,required"`
+	Type constant.Base64 `json:"type" default:"base64"`
 	paramObj
 }
 
@@ -160,256 +673,10 @@ const (
 	BetaBase64ImageSourceMediaTypeImageWebP BetaBase64ImageSourceMediaType = "image/webp"
 )
 
-// The properties Source, Type are required.
-type BetaBase64PDFBlockParam struct {
-	Source  BetaBase64PDFBlockSourceUnionParam `json:"source,omitzero,required"`
-	Context param.Opt[string]                  `json:"context,omitzero"`
-	Title   param.Opt[string]                  `json:"title,omitzero"`
-	// Create a cache control breakpoint at this content block.
-	CacheControl BetaCacheControlEphemeralParam `json:"cache_control,omitzero"`
-	Citations    BetaCitationsConfigParam       `json:"citations,omitzero"`
-	// This field can be elided, and will marshal its zero value as "document".
-	Type constant.Document `json:"type,required"`
-	paramObj
-}
-
-func (r BetaBase64PDFBlockParam) MarshalJSON() (data []byte, err error) {
-	type shadow BetaBase64PDFBlockParam
-	return param.MarshalObject(r, (*shadow)(&r))
-}
-func (r *BetaBase64PDFBlockParam) UnmarshalJSON(data []byte) error {
-	return apijson.UnmarshalRoot(data, r)
-}
-
-// Only one field can be non-zero.
-//
-// Use [param.IsOmitted] to confirm if a field is set.
-type BetaBase64PDFBlockSourceUnionParam struct {
-	OfBase64  *BetaBase64PDFSourceParam    `json:",omitzero,inline"`
-	OfText    *BetaPlainTextSourceParam    `json:",omitzero,inline"`
-	OfContent *BetaContentBlockSourceParam `json:",omitzero,inline"`
-	OfURL     *BetaURLPDFSourceParam       `json:",omitzero,inline"`
-	OfFile    *BetaFileDocumentSourceParam `json:",omitzero,inline"`
-	paramUnion
-}
-
-func (u BetaBase64PDFBlockSourceUnionParam) MarshalJSON() ([]byte, error) {
-	return param.MarshalUnion(u, u.OfBase64,
-		u.OfText,
-		u.OfContent,
-		u.OfURL,
-		u.OfFile)
-}
-func (u *BetaBase64PDFBlockSourceUnionParam) UnmarshalJSON(data []byte) error {
-	return apijson.UnmarshalRoot(data, u)
-}
-
-func (u *BetaBase64PDFBlockSourceUnionParam) asAny() any {
-	if !param.IsOmitted(u.OfBase64) {
-		return u.OfBase64
-	} else if !param.IsOmitted(u.OfText) {
-		return u.OfText
-	} else if !param.IsOmitted(u.OfContent) {
-		return u.OfContent
-	} else if !param.IsOmitted(u.OfURL) {
-		return u.OfURL
-	} else if !param.IsOmitted(u.OfFile) {
-		return u.OfFile
-	}
-	return nil
-}
-
-// Returns a pointer to the underlying variant's property, if present.
-func (u BetaBase64PDFBlockSourceUnionParam) GetContent() *BetaContentBlockSourceContentUnionParam {
-	if vt := u.OfContent; vt != nil {
-		return &vt.Content
-	}
-	return nil
-}
-
-// Returns a pointer to the underlying variant's property, if present.
-func (u BetaBase64PDFBlockSourceUnionParam) GetURL() *string {
-	if vt := u.OfURL; vt != nil {
-		return &vt.URL
-	}
-	return nil
-}
-
-// Returns a pointer to the underlying variant's property, if present.
-func (u BetaBase64PDFBlockSourceUnionParam) GetFileID() *string {
-	if vt := u.OfFile; vt != nil {
-		return &vt.FileID
-	}
-	return nil
-}
-
-// Returns a pointer to the underlying variant's property, if present.
-func (u BetaBase64PDFBlockSourceUnionParam) GetData() *string {
-	if vt := u.OfBase64; vt != nil {
-		return (*string)(&vt.Data)
-	} else if vt := u.OfText; vt != nil {
-		return (*string)(&vt.Data)
-	}
-	return nil
-}
-
-// Returns a pointer to the underlying variant's property, if present.
-func (u BetaBase64PDFBlockSourceUnionParam) GetMediaType() *string {
-	if vt := u.OfBase64; vt != nil {
-		return (*string)(&vt.MediaType)
-	} else if vt := u.OfText; vt != nil {
-		return (*string)(&vt.MediaType)
-	}
-	return nil
-}
-
-// Returns a pointer to the underlying variant's property, if present.
-func (u BetaBase64PDFBlockSourceUnionParam) GetType() *string {
-	if vt := u.OfBase64; vt != nil {
-		return (*string)(&vt.Type)
-	} else if vt := u.OfText; vt != nil {
-		return (*string)(&vt.Type)
-	} else if vt := u.OfContent; vt != nil {
-		return (*string)(&vt.Type)
-	} else if vt := u.OfURL; vt != nil {
-		return (*string)(&vt.Type)
-	} else if vt := u.OfFile; vt != nil {
-		return (*string)(&vt.Type)
-	}
-	return nil
-}
-
-func init() {
-	apijson.RegisterUnion[BetaBase64PDFBlockSourceUnionParam](
-		"type",
-		apijson.Discriminator[BetaBase64PDFSourceParam]("base64"),
-		apijson.Discriminator[BetaPlainTextSourceParam]("text"),
-		apijson.Discriminator[BetaContentBlockSourceParam]("content"),
-		apijson.Discriminator[BetaURLPDFSourceParam]("url"),
-		apijson.Discriminator[BetaFileDocumentSourceParam]("file"),
-	)
-}
-
-func init() {
-	apijson.RegisterUnion[BetaImageBlockParamSourceUnion](
-		"type",
-		apijson.Discriminator[BetaBase64ImageSourceParam]("base64"),
-		apijson.Discriminator[BetaURLImageSourceParam]("url"),
-		apijson.Discriminator[BetaFileImageSourceParam]("file"),
-	)
-}
-
-func init() {
-	apijson.RegisterUnion[BetaRequestDocumentBlockSourceUnionParam](
-		"type",
-		apijson.Discriminator[BetaBase64PDFSourceParam]("base64"),
-		apijson.Discriminator[BetaPlainTextSourceParam]("text"),
-		apijson.Discriminator[BetaContentBlockSourceParam]("content"),
-		apijson.Discriminator[BetaURLPDFSourceParam]("url"),
-		apijson.Discriminator[BetaFileDocumentSourceParam]("file"),
-	)
-}
-
-func init() {
-	apijson.RegisterUnion[BetaTextCitationParamUnion](
-		"type",
-		apijson.Discriminator[BetaCitationCharLocationParam]("char_location"),
-		apijson.Discriminator[BetaCitationPageLocationParam]("page_location"),
-		apijson.Discriminator[BetaCitationContentBlockLocationParam]("content_block_location"),
-		apijson.Discriminator[BetaCitationWebSearchResultLocationParam]("web_search_result_location"),
-		apijson.Discriminator[BetaCitationSearchResultLocationParam]("search_result_location"),
-	)
-}
-
-func init() {
-	apijson.RegisterUnion[BetaThinkingConfigParamUnion](
-		"type",
-		apijson.Discriminator[BetaThinkingConfigEnabledParam]("enabled"),
-		apijson.Discriminator[BetaThinkingConfigDisabledParam]("disabled"),
-	)
-}
-
-func init() {
-	apijson.RegisterUnion[BetaToolChoiceUnionParam](
-		"type",
-		apijson.Discriminator[BetaToolChoiceAutoParam]("auto"),
-		apijson.Discriminator[BetaToolChoiceAnyParam]("any"),
-		apijson.Discriminator[BetaToolChoiceToolParam]("tool"),
-		apijson.Discriminator[BetaToolChoiceNoneParam]("none"),
-	)
-}
-
-func init() {
-	apijson.RegisterUnion[BetaClearToolUses20250919EditTriggerUnionParam](
-		"type",
-		apijson.Discriminator[BetaInputTokensTriggerParam]("input_tokens"),
-		apijson.Discriminator[BetaToolUsesTriggerParam]("tool_uses"),
-	)
-}
-
-func init() {
-	apijson.RegisterUnion[BetaContentBlockParamUnion](
-		"type",
-		apijson.Discriminator[BetaTextBlockParam]("text"),
-		apijson.Discriminator[BetaImageBlockParam]("image"),
-		apijson.Discriminator[BetaRequestDocumentBlockParam]("document"),
-		apijson.Discriminator[BetaSearchResultBlockParam]("search_result"),
-		apijson.Discriminator[BetaThinkingBlockParam]("thinking"),
-		apijson.Discriminator[BetaRedactedThinkingBlockParam]("redacted_thinking"),
-		apijson.Discriminator[BetaToolUseBlockParam]("tool_use"),
-		apijson.Discriminator[BetaToolResultBlockParam]("tool_result"),
-		apijson.Discriminator[BetaServerToolUseBlockParam]("server_tool_use"),
-		apijson.Discriminator[BetaWebSearchToolResultBlockParam]("web_search_tool_result"),
-		apijson.Discriminator[BetaWebFetchToolResultBlockParam]("web_fetch_tool_result"),
-		apijson.Discriminator[BetaCodeExecutionToolResultBlockParam]("code_execution_tool_result"),
-		apijson.Discriminator[BetaBashCodeExecutionToolResultBlockParam]("bash_code_execution_tool_result"),
-		apijson.Discriminator[BetaTextEditorCodeExecutionToolResultBlockParam]("text_editor_code_execution_tool_result"),
-		apijson.Discriminator[BetaToolSearchToolResultBlockParam]("tool_search_tool_result"),
-		apijson.Discriminator[BetaMCPToolUseBlockParam]("mcp_tool_use"),
-		apijson.Discriminator[BetaRequestMCPToolResultBlockParam]("mcp_tool_result"),
-		apijson.Discriminator[BetaContainerUploadBlockParam]("container_upload"),
-	)
-}
-
-func init() {
-	apijson.RegisterUnion[BetaContextManagementConfigEditUnionParam](
-		"type",
-		apijson.Discriminator[BetaClearToolUses20250919EditParam]("clear_tool_uses_20250919"),
-		apijson.Discriminator[BetaClearThinking20251015EditParam]("clear_thinking_20251015"),
-	)
-}
-
-func init() {
-	apijson.RegisterUnion[BetaServerToolUseBlockParamCallerUnion](
-		"type",
-		apijson.Discriminator[BetaDirectCallerParam]("direct"),
-		apijson.Discriminator[BetaServerToolCallerParam]("code_execution_20250825"),
-	)
-}
-
-func init() {
-	apijson.RegisterUnion[BetaToolResultBlockParamContentUnion](
-		"type",
-		apijson.Discriminator[BetaTextBlockParam]("text"),
-		apijson.Discriminator[BetaImageBlockParam]("image"),
-		apijson.Discriminator[BetaSearchResultBlockParam]("search_result"),
-		apijson.Discriminator[BetaRequestDocumentBlockParam]("document"),
-		apijson.Discriminator[BetaToolReferenceBlockParam]("tool_reference"),
-	)
-}
-
-func init() {
-	apijson.RegisterUnion[BetaToolUseBlockParamCallerUnion](
-		"type",
-		apijson.Discriminator[BetaDirectCallerParam]("direct"),
-		apijson.Discriminator[BetaServerToolCallerParam]("code_execution_20250825"),
-	)
-}
-
 type BetaBase64PDFSource struct {
-	Data      string                  `json:"data,required" format:"byte"`
-	MediaType constant.ApplicationPDF `json:"media_type,required"`
-	Type      constant.Base64         `json:"type,required"`
+	Data      string                  `json:"data" api:"required" format:"byte"`
+	MediaType constant.ApplicationPDF `json:"media_type" default:"application/pdf"`
+	Type      constant.Base64         `json:"type" default:"base64"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		Data        respjson.Field
@@ -437,11 +704,11 @@ func (r BetaBase64PDFSource) ToParam() BetaBase64PDFSourceParam {
 
 // The properties Data, MediaType, Type are required.
 type BetaBase64PDFSourceParam struct {
-	Data string `json:"data,required" format:"byte"`
+	Data string `json:"data" api:"required" format:"byte"`
 	// This field can be elided, and will marshal its zero value as "application/pdf".
-	MediaType constant.ApplicationPDF `json:"media_type,required"`
+	MediaType constant.ApplicationPDF `json:"media_type" default:"application/pdf"`
 	// This field can be elided, and will marshal its zero value as "base64".
-	Type constant.Base64 `json:"type,required"`
+	Type constant.Base64 `json:"type" default:"base64"`
 	paramObj
 }
 
@@ -454,8 +721,8 @@ func (r *BetaBase64PDFSourceParam) UnmarshalJSON(data []byte) error {
 }
 
 type BetaBashCodeExecutionOutputBlock struct {
-	FileID string                           `json:"file_id,required"`
-	Type   constant.BashCodeExecutionOutput `json:"type,required"`
+	FileID string                           `json:"file_id" api:"required"`
+	Type   constant.BashCodeExecutionOutput `json:"type" default:"bash_code_execution_output"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		FileID      respjson.Field
@@ -473,10 +740,10 @@ func (r *BetaBashCodeExecutionOutputBlock) UnmarshalJSON(data []byte) error {
 
 // The properties FileID, Type are required.
 type BetaBashCodeExecutionOutputBlockParam struct {
-	FileID string `json:"file_id,required"`
+	FileID string `json:"file_id" api:"required"`
 	// This field can be elided, and will marshal its zero value as
 	// "bash_code_execution_output".
-	Type constant.BashCodeExecutionOutput `json:"type,required"`
+	Type constant.BashCodeExecutionOutput `json:"type" default:"bash_code_execution_output"`
 	paramObj
 }
 
@@ -489,11 +756,11 @@ func (r *BetaBashCodeExecutionOutputBlockParam) UnmarshalJSON(data []byte) error
 }
 
 type BetaBashCodeExecutionResultBlock struct {
-	Content    []BetaBashCodeExecutionOutputBlock `json:"content,required"`
-	ReturnCode int64                              `json:"return_code,required"`
-	Stderr     string                             `json:"stderr,required"`
-	Stdout     string                             `json:"stdout,required"`
-	Type       constant.BashCodeExecutionResult   `json:"type,required"`
+	Content    []BetaBashCodeExecutionOutputBlock `json:"content" api:"required"`
+	ReturnCode int64                              `json:"return_code" api:"required"`
+	Stderr     string                             `json:"stderr" api:"required"`
+	Stdout     string                             `json:"stdout" api:"required"`
+	Type       constant.BashCodeExecutionResult   `json:"type" default:"bash_code_execution_result"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		Content     respjson.Field
@@ -514,13 +781,13 @@ func (r *BetaBashCodeExecutionResultBlock) UnmarshalJSON(data []byte) error {
 
 // The properties Content, ReturnCode, Stderr, Stdout, Type are required.
 type BetaBashCodeExecutionResultBlockParam struct {
-	Content    []BetaBashCodeExecutionOutputBlockParam `json:"content,omitzero,required"`
-	ReturnCode int64                                   `json:"return_code,required"`
-	Stderr     string                                  `json:"stderr,required"`
-	Stdout     string                                  `json:"stdout,required"`
+	Content    []BetaBashCodeExecutionOutputBlockParam `json:"content,omitzero" api:"required"`
+	ReturnCode int64                                   `json:"return_code" api:"required"`
+	Stderr     string                                  `json:"stderr" api:"required"`
+	Stdout     string                                  `json:"stdout" api:"required"`
 	// This field can be elided, and will marshal its zero value as
 	// "bash_code_execution_result".
-	Type constant.BashCodeExecutionResult `json:"type,required"`
+	Type constant.BashCodeExecutionResult `json:"type" default:"bash_code_execution_result"`
 	paramObj
 }
 
@@ -533,9 +800,9 @@ func (r *BetaBashCodeExecutionResultBlockParam) UnmarshalJSON(data []byte) error
 }
 
 type BetaBashCodeExecutionToolResultBlock struct {
-	Content   BetaBashCodeExecutionToolResultBlockContentUnion `json:"content,required"`
-	ToolUseID string                                           `json:"tool_use_id,required"`
-	Type      constant.BashCodeExecutionToolResult             `json:"type,required"`
+	Content   BetaBashCodeExecutionToolResultBlockContentUnion `json:"content" api:"required"`
+	ToolUseID string                                           `json:"tool_use_id" api:"required"`
+	Type      constant.BashCodeExecutionToolResult             `json:"type" default:"bash_code_execution_tool_result"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		Content     respjson.Field
@@ -599,13 +866,13 @@ func (r *BetaBashCodeExecutionToolResultBlockContentUnion) UnmarshalJSON(data []
 
 // The properties Content, ToolUseID, Type are required.
 type BetaBashCodeExecutionToolResultBlockParam struct {
-	Content   BetaBashCodeExecutionToolResultBlockParamContentUnion `json:"content,omitzero,required"`
-	ToolUseID string                                                `json:"tool_use_id,required"`
+	Content   BetaBashCodeExecutionToolResultBlockParamContentUnion `json:"content,omitzero" api:"required"`
+	ToolUseID string                                                `json:"tool_use_id" api:"required"`
 	// Create a cache control breakpoint at this content block.
 	CacheControl BetaCacheControlEphemeralParam `json:"cache_control,omitzero"`
 	// This field can be elided, and will marshal its zero value as
 	// "bash_code_execution_tool_result".
-	Type constant.BashCodeExecutionToolResult `json:"type,required"`
+	Type constant.BashCodeExecutionToolResult `json:"type" default:"bash_code_execution_tool_result"`
 	paramObj
 }
 
@@ -685,9 +952,9 @@ func (u BetaBashCodeExecutionToolResultBlockParamContentUnion) GetStdout() *stri
 // Returns a pointer to the underlying variant's property, if present.
 func (u BetaBashCodeExecutionToolResultBlockParamContentUnion) GetType() *string {
 	if vt := u.OfRequestBashCodeExecutionToolResultError; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfRequestBashCodeExecutionResultBlock; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	}
 	return nil
 }
@@ -695,8 +962,8 @@ func (u BetaBashCodeExecutionToolResultBlockParamContentUnion) GetType() *string
 type BetaBashCodeExecutionToolResultError struct {
 	// Any of "invalid_tool_input", "unavailable", "too_many_requests",
 	// "execution_time_exceeded", "output_file_too_large".
-	ErrorCode BetaBashCodeExecutionToolResultErrorErrorCode `json:"error_code,required"`
-	Type      constant.BashCodeExecutionToolResultError     `json:"type,required"`
+	ErrorCode BetaBashCodeExecutionToolResultErrorErrorCode `json:"error_code" api:"required"`
+	Type      constant.BashCodeExecutionToolResultError     `json:"type" default:"bash_code_execution_tool_result_error"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		ErrorCode   respjson.Field
@@ -726,10 +993,10 @@ const (
 type BetaBashCodeExecutionToolResultErrorParam struct {
 	// Any of "invalid_tool_input", "unavailable", "too_many_requests",
 	// "execution_time_exceeded", "output_file_too_large".
-	ErrorCode BetaBashCodeExecutionToolResultErrorParamErrorCode `json:"error_code,omitzero,required"`
+	ErrorCode BetaBashCodeExecutionToolResultErrorParamErrorCode `json:"error_code,omitzero" api:"required"`
 	// This field can be elided, and will marshal its zero value as
 	// "bash_code_execution_tool_result_error".
-	Type constant.BashCodeExecutionToolResultError `json:"type,required"`
+	Type constant.BashCodeExecutionToolResultError `json:"type" default:"bash_code_execution_tool_result_error"`
 	paramObj
 }
 
@@ -751,6 +1018,4564 @@ const (
 	BetaBashCodeExecutionToolResultErrorParamErrorCodeOutputFileTooLarge    BetaBashCodeExecutionToolResultErrorParamErrorCode = "output_file_too_large"
 )
 
+// BetaBrowserClickTargetUnion contains all possible properties and values from
+// [BetaBrowserCoordinateTarget], [BetaBrowserRefTarget].
+//
+// Use the [BetaBrowserClickTargetUnion.AsAny] method to switch on the variant.
+//
+// Use the methods beginning with 'As' to cast the union to one of its variants.
+type BetaBrowserClickTargetUnion struct {
+	// Any of "coordinate", "ref".
+	Type string `json:"type"`
+	// This field is from variant [BetaBrowserCoordinateTarget].
+	X int64 `json:"x"`
+	// This field is from variant [BetaBrowserCoordinateTarget].
+	Y int64 `json:"y"`
+	// This field is from variant [BetaBrowserRefTarget].
+	Ref  string `json:"ref"`
+	JSON struct {
+		Type respjson.Field
+		X    respjson.Field
+		Y    respjson.Field
+		Ref  respjson.Field
+		raw  string
+	} `json:"-"`
+}
+
+// anyBetaBrowserClickTarget is implemented by each variant of
+// [BetaBrowserClickTargetUnion] to add type safety for the return type of
+// [BetaBrowserClickTargetUnion.AsAny]
+type anyBetaBrowserClickTarget interface {
+	implBetaBrowserClickTargetUnion()
+}
+
+func (BetaBrowserCoordinateTarget) implBetaBrowserClickTargetUnion() {}
+func (BetaBrowserRefTarget) implBetaBrowserClickTargetUnion()        {}
+
+// Use the following switch statement to find the correct variant
+//
+//	switch variant := BetaBrowserClickTargetUnion.AsAny().(type) {
+//	case anthropic.BetaBrowserCoordinateTarget:
+//	case anthropic.BetaBrowserRefTarget:
+//	default:
+//	  fmt.Errorf("no variant present")
+//	}
+func (u BetaBrowserClickTargetUnion) AsAny() anyBetaBrowserClickTarget {
+	switch u.Type {
+	case "coordinate":
+		return u.AsCoordinate()
+	case "ref":
+		return u.AsRef()
+	}
+	return nil
+}
+
+func (u BetaBrowserClickTargetUnion) AsCoordinate() (v BetaBrowserCoordinateTarget) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaBrowserClickTargetUnion) AsRef() (v BetaBrowserRefTarget) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+// Returns the unmodified JSON received from the API
+func (u BetaBrowserClickTargetUnion) RawJSON() string { return u.JSON.raw }
+
+func (r *BetaBrowserClickTargetUnion) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// `close_tab`'s config overrides.
+type BetaBrowserCloseTabConfig struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading bool `json:"defer_loading" api:"nullable"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled bool `json:"enabled" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserCloseTabConfig) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserCloseTabConfig) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaBrowserCloseTabConfig to a
+// BetaBrowserCloseTabConfigParam.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaBrowserCloseTabConfigParam.Overrides()
+func (r BetaBrowserCloseTabConfig) ToParam() BetaBrowserCloseTabConfigParam {
+	return param.Override[BetaBrowserCloseTabConfigParam](json.RawMessage(r.RawJSON()))
+}
+
+// `close_tab`'s config overrides.
+type BetaBrowserCloseTabConfigParam struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled param.Opt[bool] `json:"enabled,omitzero"`
+	paramObj
+}
+
+func (r BetaBrowserCloseTabConfigParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaBrowserCloseTabConfigParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaBrowserCloseTabConfigParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Close the tab with the given tab_id.
+type BetaBrowserCloseTabInput struct {
+	// The tab to close.
+	TabID string `json:"tab_id" api:"required"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		TabID       respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserCloseTabInput) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserCloseTabInput) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaBrowserCloseTabToolUseBlock struct {
+	ID string `json:"id" api:"required"`
+	// Close the tab with the given tab_id.
+	Input       BetaBrowserCloseTabInput `json:"input" api:"required"`
+	Name        constant.CloseTab        `json:"name" default:"close_tab"`
+	ToolsetName constant.Browser         `json:"toolset_name" default:"browser"`
+	Type        constant.ToolUse         `json:"type" default:"tool_use"`
+	// Which party invoked the tool call: the model directly, or a server tool on its
+	// behalf.
+	Caller BetaToolUseCallerUnion `json:"caller"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID          respjson.Field
+		Input       respjson.Field
+		Name        respjson.Field
+		ToolsetName respjson.Field
+		Type        respjson.Field
+		Caller      respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserCloseTabToolUseBlock) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserCloseTabToolUseBlock) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// A point in the browser viewport, in viewport pixels (the same frame as a
+// full-viewport screenshot).
+type BetaBrowserCoordinateTarget struct {
+	Type constant.Coordinate `json:"type" default:"coordinate"`
+	// Pixels from the left edge of the viewport.
+	X int64 `json:"x" api:"required"`
+	// Pixels from the top edge of the viewport.
+	Y int64 `json:"y" api:"required"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Type        respjson.Field
+		X           respjson.Field
+		Y           respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserCoordinateTarget) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserCoordinateTarget) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// `double_click`'s config overrides.
+type BetaBrowserDoubleClickConfig struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading bool `json:"defer_loading" api:"nullable"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled bool `json:"enabled" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserDoubleClickConfig) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserDoubleClickConfig) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaBrowserDoubleClickConfig to a
+// BetaBrowserDoubleClickConfigParam.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaBrowserDoubleClickConfigParam.Overrides()
+func (r BetaBrowserDoubleClickConfig) ToParam() BetaBrowserDoubleClickConfigParam {
+	return param.Override[BetaBrowserDoubleClickConfigParam](json.RawMessage(r.RawJSON()))
+}
+
+// `double_click`'s config overrides.
+type BetaBrowserDoubleClickConfigParam struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled param.Opt[bool] `json:"enabled,omitzero"`
+	paramObj
+}
+
+func (r BetaBrowserDoubleClickConfigParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaBrowserDoubleClickConfigParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaBrowserDoubleClickConfigParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Double left-click at a viewport coordinate or on an element by reference.
+type BetaBrowserDoubleClickInput struct {
+	// Where to act: either a viewport coordinate or an element reference.
+	Target BetaBrowserClickTargetUnion `json:"target" api:"required"`
+	// Optional modifier key chord to hold for the duration of this action (e.g.
+	// "shift", "ctrl+shift", "cmd+alt").
+	Modifiers string `json:"modifiers" api:"nullable"`
+	// Tab to act on. Defaults to the active tab when omitted.
+	TabID string `json:"tab_id" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Target      respjson.Field
+		Modifiers   respjson.Field
+		TabID       respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserDoubleClickInput) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserDoubleClickInput) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaBrowserDoubleClickToolUseBlock struct {
+	ID string `json:"id" api:"required"`
+	// Double left-click at a viewport coordinate or on an element by reference.
+	Input       BetaBrowserDoubleClickInput `json:"input" api:"required"`
+	Name        constant.DoubleClick        `json:"name" default:"double_click"`
+	ToolsetName constant.Browser            `json:"toolset_name" default:"browser"`
+	Type        constant.ToolUse            `json:"type" default:"tool_use"`
+	// Which party invoked the tool call: the model directly, or a server tool on its
+	// behalf.
+	Caller BetaToolUseCallerUnion `json:"caller"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID          respjson.Field
+		Input       respjson.Field
+		Name        respjson.Field
+		ToolsetName respjson.Field
+		Type        respjson.Field
+		Caller      respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserDoubleClickToolUseBlock) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserDoubleClickToolUseBlock) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// `file_upload`'s config overrides.
+type BetaBrowserFileUploadConfig struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading bool `json:"defer_loading" api:"nullable"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled bool `json:"enabled" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserFileUploadConfig) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserFileUploadConfig) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaBrowserFileUploadConfig to a
+// BetaBrowserFileUploadConfigParam.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaBrowserFileUploadConfigParam.Overrides()
+func (r BetaBrowserFileUploadConfig) ToParam() BetaBrowserFileUploadConfigParam {
+	return param.Override[BetaBrowserFileUploadConfigParam](json.RawMessage(r.RawJSON()))
+}
+
+// `file_upload`'s config overrides.
+type BetaBrowserFileUploadConfigParam struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled param.Opt[bool] `json:"enabled,omitzero"`
+	paramObj
+}
+
+func (r BetaBrowserFileUploadConfigParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaBrowserFileUploadConfigParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaBrowserFileUploadConfigParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Set the value of a file-input element to one or more files. The target must be
+// an element reference; at least one of paths or document_ids is required.
+type BetaBrowserFileUploadInput struct {
+	// An element on the page, identified by a reference from a prior `read_page` or
+	// `find` result. References are scoped to the tab that produced them and become
+	// stale after navigation or a major re-render.
+	Target BetaBrowserRefTarget `json:"target" api:"required"`
+	// References to files the harness has staged, for deployments where the browser
+	// executor cannot read the caller's filesystem.
+	DocumentIDs []string `json:"document_ids" api:"nullable"`
+	// File paths on the browser executor's filesystem.
+	Paths []string `json:"paths" api:"nullable"`
+	// Tab to act on. Defaults to the active tab when omitted.
+	TabID string `json:"tab_id" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Target      respjson.Field
+		DocumentIDs respjson.Field
+		Paths       respjson.Field
+		TabID       respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserFileUploadInput) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserFileUploadInput) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaBrowserFileUploadToolUseBlock struct {
+	ID string `json:"id" api:"required"`
+	// Set the value of a file-input element to one or more files. The target must be
+	// an element reference; at least one of paths or document_ids is required.
+	Input       BetaBrowserFileUploadInput `json:"input" api:"required"`
+	Name        constant.FileUpload        `json:"name" default:"file_upload"`
+	ToolsetName constant.Browser           `json:"toolset_name" default:"browser"`
+	Type        constant.ToolUse           `json:"type" default:"tool_use"`
+	// Which party invoked the tool call: the model directly, or a server tool on its
+	// behalf.
+	Caller BetaToolUseCallerUnion `json:"caller"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID          respjson.Field
+		Input       respjson.Field
+		Name        respjson.Field
+		ToolsetName respjson.Field
+		Type        respjson.Field
+		Caller      respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserFileUploadToolUseBlock) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserFileUploadToolUseBlock) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// `find`'s config overrides.
+type BetaBrowserFindConfig struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading bool `json:"defer_loading" api:"nullable"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled bool `json:"enabled" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserFindConfig) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserFindConfig) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaBrowserFindConfig to a BetaBrowserFindConfigParam.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaBrowserFindConfigParam.Overrides()
+func (r BetaBrowserFindConfig) ToParam() BetaBrowserFindConfigParam {
+	return param.Override[BetaBrowserFindConfigParam](json.RawMessage(r.RawJSON()))
+}
+
+// `find`'s config overrides.
+type BetaBrowserFindConfigParam struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled param.Opt[bool] `json:"enabled,omitzero"`
+	paramObj
+}
+
+func (r BetaBrowserFindConfigParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaBrowserFindConfigParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaBrowserFindConfigParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Find elements matching a natural-language description (e.g. "search bar", "add
+// to cart button") and return up to 20 matches with element references.
+type BetaBrowserFindInput struct {
+	// Natural-language description of the element(s) to find.
+	Query string `json:"query" api:"required"`
+	// Tab to act on. Defaults to the active tab when omitted.
+	TabID string `json:"tab_id" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Query       respjson.Field
+		TabID       respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserFindInput) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserFindInput) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaBrowserFindToolUseBlock struct {
+	ID string `json:"id" api:"required"`
+	// Find elements matching a natural-language description (e.g. "search bar", "add
+	// to cart button") and return up to 20 matches with element references.
+	Input       BetaBrowserFindInput `json:"input" api:"required"`
+	Name        constant.Find        `json:"name" default:"find"`
+	ToolsetName constant.Browser     `json:"toolset_name" default:"browser"`
+	Type        constant.ToolUse     `json:"type" default:"tool_use"`
+	// Which party invoked the tool call: the model directly, or a server tool on its
+	// behalf.
+	Caller BetaToolUseCallerUnion `json:"caller"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID          respjson.Field
+		Input       respjson.Field
+		Name        respjson.Field
+		ToolsetName respjson.Field
+		Type        respjson.Field
+		Caller      respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserFindToolUseBlock) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserFindToolUseBlock) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// `form_input`'s config overrides.
+type BetaBrowserFormInputConfig struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading bool `json:"defer_loading" api:"nullable"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled bool `json:"enabled" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserFormInputConfig) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserFormInputConfig) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaBrowserFormInputConfig to a
+// BetaBrowserFormInputConfigParam.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaBrowserFormInputConfigParam.Overrides()
+func (r BetaBrowserFormInputConfig) ToParam() BetaBrowserFormInputConfigParam {
+	return param.Override[BetaBrowserFormInputConfigParam](json.RawMessage(r.RawJSON()))
+}
+
+// `form_input`'s config overrides.
+type BetaBrowserFormInputConfigParam struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled param.Opt[bool] `json:"enabled,omitzero"`
+	paramObj
+}
+
+func (r BetaBrowserFormInputConfigParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaBrowserFormInputConfigParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaBrowserFormInputConfigParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Set the value of a form element (input, textarea, select, checkbox). Use a
+// boolean for checkboxes, an option value or text for selects.
+type BetaBrowserFormInputInput struct {
+	// An element on the page, identified by a reference from a prior `read_page` or
+	// `find` result. References are scoped to the tab that produced them and become
+	// stale after navigation or a major re-render.
+	Target BetaBrowserRefTarget `json:"target" api:"required"`
+	// The value to set.
+	Value BetaBrowserFormInputValueUnion `json:"value" api:"required"`
+	// Tab to act on. Defaults to the active tab when omitted.
+	TabID string `json:"tab_id" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Target      respjson.Field
+		Value       respjson.Field
+		TabID       respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserFormInputInput) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserFormInputInput) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaBrowserFormInputToolUseBlock struct {
+	ID string `json:"id" api:"required"`
+	// Set the value of a form element (input, textarea, select, checkbox). Use a
+	// boolean for checkboxes, an option value or text for selects.
+	Input       BetaBrowserFormInputInput `json:"input" api:"required"`
+	Name        constant.FormInput        `json:"name" default:"form_input"`
+	ToolsetName constant.Browser          `json:"toolset_name" default:"browser"`
+	Type        constant.ToolUse          `json:"type" default:"tool_use"`
+	// Which party invoked the tool call: the model directly, or a server tool on its
+	// behalf.
+	Caller BetaToolUseCallerUnion `json:"caller"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID          respjson.Field
+		Input       respjson.Field
+		Name        respjson.Field
+		ToolsetName respjson.Field
+		Type        respjson.Field
+		Caller      respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserFormInputToolUseBlock) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserFormInputToolUseBlock) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// BetaBrowserFormInputValueUnion contains all possible properties and values from
+// [string], [float64], [bool].
+//
+// Use the methods beginning with 'As' to cast the union to one of its variants.
+//
+// If the underlying value is not a json object, one of the following properties
+// will be valid: OfString OfFloat OfBool]
+type BetaBrowserFormInputValueUnion struct {
+	// This field will be present if the value is a [string] instead of an object.
+	OfString string `json:",inline"`
+	// This field will be present if the value is a [float64] instead of an object.
+	OfFloat float64 `json:",inline"`
+	// This field will be present if the value is a [bool] instead of an object.
+	OfBool bool `json:",inline"`
+	JSON   struct {
+		OfString respjson.Field
+		OfFloat  respjson.Field
+		OfBool   respjson.Field
+		raw      string
+	} `json:"-"`
+}
+
+func (u BetaBrowserFormInputValueUnion) AsString() (v string) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaBrowserFormInputValueUnion) AsFloat() (v float64) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaBrowserFormInputValueUnion) AsBool() (v bool) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+// Returns the unmodified JSON received from the API
+func (u BetaBrowserFormInputValueUnion) RawJSON() string { return u.JSON.raw }
+
+func (r *BetaBrowserFormInputValueUnion) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// `get_page_text`'s config overrides.
+type BetaBrowserGetPageTextConfig struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading bool `json:"defer_loading" api:"nullable"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled bool `json:"enabled" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserGetPageTextConfig) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserGetPageTextConfig) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaBrowserGetPageTextConfig to a
+// BetaBrowserGetPageTextConfigParam.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaBrowserGetPageTextConfigParam.Overrides()
+func (r BetaBrowserGetPageTextConfig) ToParam() BetaBrowserGetPageTextConfigParam {
+	return param.Override[BetaBrowserGetPageTextConfigParam](json.RawMessage(r.RawJSON()))
+}
+
+// `get_page_text`'s config overrides.
+type BetaBrowserGetPageTextConfigParam struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled param.Opt[bool] `json:"enabled,omitzero"`
+	paramObj
+}
+
+func (r BetaBrowserGetPageTextConfigParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaBrowserGetPageTextConfigParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaBrowserGetPageTextConfigParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Return the page's visible text content as plain text, prioritizing article
+// content. Suited to articles, documentation, and other text-heavy pages.
+type BetaBrowserGetPageTextInput struct {
+	// Tab to act on. Defaults to the active tab when omitted.
+	TabID string `json:"tab_id" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		TabID       respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserGetPageTextInput) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserGetPageTextInput) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaBrowserGetPageTextToolUseBlock struct {
+	ID string `json:"id" api:"required"`
+	// Return the page's visible text content as plain text, prioritizing article
+	// content. Suited to articles, documentation, and other text-heavy pages.
+	Input       BetaBrowserGetPageTextInput `json:"input" api:"required"`
+	Name        constant.GetPageText        `json:"name" default:"get_page_text"`
+	ToolsetName constant.Browser            `json:"toolset_name" default:"browser"`
+	Type        constant.ToolUse            `json:"type" default:"tool_use"`
+	// Which party invoked the tool call: the model directly, or a server tool on its
+	// behalf.
+	Caller BetaToolUseCallerUnion `json:"caller"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID          respjson.Field
+		Input       respjson.Field
+		Name        respjson.Field
+		ToolsetName respjson.Field
+		Type        respjson.Field
+		Caller      respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserGetPageTextToolUseBlock) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserGetPageTextToolUseBlock) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// `hold_key`'s config overrides.
+type BetaBrowserHoldKeyConfig struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading bool `json:"defer_loading" api:"nullable"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled bool `json:"enabled" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserHoldKeyConfig) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserHoldKeyConfig) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaBrowserHoldKeyConfig to a
+// BetaBrowserHoldKeyConfigParam.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaBrowserHoldKeyConfigParam.Overrides()
+func (r BetaBrowserHoldKeyConfig) ToParam() BetaBrowserHoldKeyConfigParam {
+	return param.Override[BetaBrowserHoldKeyConfigParam](json.RawMessage(r.RawJSON()))
+}
+
+// `hold_key`'s config overrides.
+type BetaBrowserHoldKeyConfigParam struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled param.Opt[bool] `json:"enabled,omitzero"`
+	paramObj
+}
+
+func (r BetaBrowserHoldKeyConfigParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaBrowserHoldKeyConfigParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaBrowserHoldKeyConfigParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Hold a key or key chord down for a duration, then release it. Uses the same key
+// names and "+" chord syntax as the key action.
+type BetaBrowserHoldKeyInput struct {
+	// Seconds to hold the key down (maximum 30).
+	Duration float64 `json:"duration" api:"required"`
+	// The key or chord to hold.
+	Text string `json:"text" api:"required"`
+	// Tab to act on. Defaults to the active tab when omitted.
+	TabID string `json:"tab_id" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Duration    respjson.Field
+		Text        respjson.Field
+		TabID       respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserHoldKeyInput) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserHoldKeyInput) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaBrowserHoldKeyToolUseBlock struct {
+	ID string `json:"id" api:"required"`
+	// Hold a key or key chord down for a duration, then release it. Uses the same key
+	// names and "+" chord syntax as the key action.
+	Input       BetaBrowserHoldKeyInput `json:"input" api:"required"`
+	Name        constant.HoldKey        `json:"name" default:"hold_key"`
+	ToolsetName constant.Browser        `json:"toolset_name" default:"browser"`
+	Type        constant.ToolUse        `json:"type" default:"tool_use"`
+	// Which party invoked the tool call: the model directly, or a server tool on its
+	// behalf.
+	Caller BetaToolUseCallerUnion `json:"caller"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID          respjson.Field
+		Input       respjson.Field
+		Name        respjson.Field
+		ToolsetName respjson.Field
+		Type        respjson.Field
+		Caller      respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserHoldKeyToolUseBlock) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserHoldKeyToolUseBlock) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// `hover`'s config overrides.
+type BetaBrowserHoverConfig struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading bool `json:"defer_loading" api:"nullable"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled bool `json:"enabled" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserHoverConfig) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserHoverConfig) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaBrowserHoverConfig to a BetaBrowserHoverConfigParam.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaBrowserHoverConfigParam.Overrides()
+func (r BetaBrowserHoverConfig) ToParam() BetaBrowserHoverConfigParam {
+	return param.Override[BetaBrowserHoverConfigParam](json.RawMessage(r.RawJSON()))
+}
+
+// `hover`'s config overrides.
+type BetaBrowserHoverConfigParam struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled param.Opt[bool] `json:"enabled,omitzero"`
+	paramObj
+}
+
+func (r BetaBrowserHoverConfigParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaBrowserHoverConfigParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaBrowserHoverConfigParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Move the cursor to a coordinate or element without clicking.
+type BetaBrowserHoverInput struct {
+	// Where to act: either a viewport coordinate or an element reference.
+	Target BetaBrowserClickTargetUnion `json:"target" api:"required"`
+	// Tab to act on. Defaults to the active tab when omitted.
+	TabID string `json:"tab_id" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Target      respjson.Field
+		TabID       respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserHoverInput) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserHoverInput) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaBrowserHoverToolUseBlock struct {
+	ID string `json:"id" api:"required"`
+	// Move the cursor to a coordinate or element without clicking.
+	Input       BetaBrowserHoverInput `json:"input" api:"required"`
+	Name        constant.Hover        `json:"name" default:"hover"`
+	ToolsetName constant.Browser      `json:"toolset_name" default:"browser"`
+	Type        constant.ToolUse      `json:"type" default:"tool_use"`
+	// Which party invoked the tool call: the model directly, or a server tool on its
+	// behalf.
+	Caller BetaToolUseCallerUnion `json:"caller"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID          respjson.Field
+		Input       respjson.Field
+		Name        respjson.Field
+		ToolsetName respjson.Field
+		Type        respjson.Field
+		Caller      respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserHoverToolUseBlock) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserHoverToolUseBlock) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// `javascript_exec`'s config overrides.
+type BetaBrowserJavascriptExecConfig struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading bool `json:"defer_loading" api:"nullable"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled bool `json:"enabled" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserJavascriptExecConfig) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserJavascriptExecConfig) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaBrowserJavascriptExecConfig to a
+// BetaBrowserJavascriptExecConfigParam.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaBrowserJavascriptExecConfigParam.Overrides()
+func (r BetaBrowserJavascriptExecConfig) ToParam() BetaBrowserJavascriptExecConfigParam {
+	return param.Override[BetaBrowserJavascriptExecConfigParam](json.RawMessage(r.RawJSON()))
+}
+
+// `javascript_exec`'s config overrides.
+type BetaBrowserJavascriptExecConfigParam struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled param.Opt[bool] `json:"enabled,omitzero"`
+	paramObj
+}
+
+func (r BetaBrowserJavascriptExecConfigParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaBrowserJavascriptExecConfigParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaBrowserJavascriptExecConfigParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Execute JavaScript in the page context and return the value of the last
+// expression. The code runs with access to the DOM, `window`, and page variables.
+// Write the expression you want evaluated — do NOT use `return`.
+type BetaBrowserJavascriptExecInput struct {
+	// JavaScript to execute in the page context.
+	Text string `json:"text" api:"required"`
+	// Tab to act on. Defaults to the active tab when omitted.
+	TabID string `json:"tab_id" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Text        respjson.Field
+		TabID       respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserJavascriptExecInput) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserJavascriptExecInput) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaBrowserJavascriptExecToolUseBlock struct {
+	ID string `json:"id" api:"required"`
+	// Execute JavaScript in the page context and return the value of the last
+	// expression. The code runs with access to the DOM, `window`, and page variables.
+	// Write the expression you want evaluated — do NOT use `return`.
+	Input       BetaBrowserJavascriptExecInput `json:"input" api:"required"`
+	Name        constant.JavascriptExec        `json:"name" default:"javascript_exec"`
+	ToolsetName constant.Browser               `json:"toolset_name" default:"browser"`
+	Type        constant.ToolUse               `json:"type" default:"tool_use"`
+	// Which party invoked the tool call: the model directly, or a server tool on its
+	// behalf.
+	Caller BetaToolUseCallerUnion `json:"caller"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID          respjson.Field
+		Input       respjson.Field
+		Name        respjson.Field
+		ToolsetName respjson.Field
+		Type        respjson.Field
+		Caller      respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserJavascriptExecToolUseBlock) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserJavascriptExecToolUseBlock) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// `key`'s config overrides.
+type BetaBrowserKeyConfig struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading bool `json:"defer_loading" api:"nullable"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled bool `json:"enabled" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserKeyConfig) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserKeyConfig) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaBrowserKeyConfig to a BetaBrowserKeyConfigParam.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaBrowserKeyConfigParam.Overrides()
+func (r BetaBrowserKeyConfig) ToParam() BetaBrowserKeyConfigParam {
+	return param.Override[BetaBrowserKeyConfigParam](json.RawMessage(r.RawJSON()))
+}
+
+// `key`'s config overrides.
+type BetaBrowserKeyConfigParam struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled param.Opt[bool] `json:"enabled,omitzero"`
+	paramObj
+}
+
+func (r BetaBrowserKeyConfigParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaBrowserKeyConfigParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaBrowserKeyConfigParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Press a key or key chord. Use "+" to combine modifiers with a key (e.g.
+// "ctrl+a", "cmd+shift+p") and space to sequence presses (e.g. "Backspace
+// Backspace Delete"). Common names like "Return", "Tab", "Escape", "BackSpace" are
+// supported.
+type BetaBrowserKeyInput struct {
+	// The key, chord, or space-separated sequence to press.
+	Text string `json:"text" api:"required"`
+	// Number of times to repeat. Default 1.
+	Repeat int64 `json:"repeat" api:"nullable"`
+	// Tab to act on. Defaults to the active tab when omitted.
+	TabID string `json:"tab_id" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Text        respjson.Field
+		Repeat      respjson.Field
+		TabID       respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserKeyInput) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserKeyInput) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaBrowserKeyToolUseBlock struct {
+	ID string `json:"id" api:"required"`
+	// Press a key or key chord. Use "+" to combine modifiers with a key (e.g.
+	// "ctrl+a", "cmd+shift+p") and space to sequence presses (e.g. "Backspace
+	// Backspace Delete"). Common names like "Return", "Tab", "Escape", "BackSpace" are
+	// supported.
+	Input       BetaBrowserKeyInput `json:"input" api:"required"`
+	Name        constant.Key        `json:"name" default:"key"`
+	ToolsetName constant.Browser    `json:"toolset_name" default:"browser"`
+	Type        constant.ToolUse    `json:"type" default:"tool_use"`
+	// Which party invoked the tool call: the model directly, or a server tool on its
+	// behalf.
+	Caller BetaToolUseCallerUnion `json:"caller"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID          respjson.Field
+		Input       respjson.Field
+		Name        respjson.Field
+		ToolsetName respjson.Field
+		Type        respjson.Field
+		Caller      respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserKeyToolUseBlock) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserKeyToolUseBlock) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// `left_click`'s config overrides.
+type BetaBrowserLeftClickConfig struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading bool `json:"defer_loading" api:"nullable"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled bool `json:"enabled" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserLeftClickConfig) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserLeftClickConfig) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaBrowserLeftClickConfig to a
+// BetaBrowserLeftClickConfigParam.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaBrowserLeftClickConfigParam.Overrides()
+func (r BetaBrowserLeftClickConfig) ToParam() BetaBrowserLeftClickConfigParam {
+	return param.Override[BetaBrowserLeftClickConfigParam](json.RawMessage(r.RawJSON()))
+}
+
+// `left_click`'s config overrides.
+type BetaBrowserLeftClickConfigParam struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled param.Opt[bool] `json:"enabled,omitzero"`
+	paramObj
+}
+
+func (r BetaBrowserLeftClickConfigParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaBrowserLeftClickConfigParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaBrowserLeftClickConfigParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// `left_click_drag`'s config overrides.
+type BetaBrowserLeftClickDragConfig struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading bool `json:"defer_loading" api:"nullable"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled bool `json:"enabled" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserLeftClickDragConfig) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserLeftClickDragConfig) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaBrowserLeftClickDragConfig to a
+// BetaBrowserLeftClickDragConfigParam.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaBrowserLeftClickDragConfigParam.Overrides()
+func (r BetaBrowserLeftClickDragConfig) ToParam() BetaBrowserLeftClickDragConfigParam {
+	return param.Override[BetaBrowserLeftClickDragConfigParam](json.RawMessage(r.RawJSON()))
+}
+
+// `left_click_drag`'s config overrides.
+type BetaBrowserLeftClickDragConfigParam struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled param.Opt[bool] `json:"enabled,omitzero"`
+	paramObj
+}
+
+func (r BetaBrowserLeftClickDragConfigParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaBrowserLeftClickDragConfigParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaBrowserLeftClickDragConfigParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Press at `from`, drag to `target`, release. Both must be coordinate targets.
+type BetaBrowserLeftClickDragInput struct {
+	// A point in the browser viewport, in viewport pixels (the same frame as a
+	// full-viewport screenshot).
+	From BetaBrowserCoordinateTarget `json:"from" api:"required"`
+	// A point in the browser viewport, in viewport pixels (the same frame as a
+	// full-viewport screenshot).
+	Target BetaBrowserCoordinateTarget `json:"target" api:"required"`
+	// Tab to act on. Defaults to the active tab when omitted.
+	TabID string `json:"tab_id" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		From        respjson.Field
+		Target      respjson.Field
+		TabID       respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserLeftClickDragInput) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserLeftClickDragInput) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaBrowserLeftClickDragToolUseBlock struct {
+	ID string `json:"id" api:"required"`
+	// Press at `from`, drag to `target`, release. Both must be coordinate targets.
+	Input       BetaBrowserLeftClickDragInput `json:"input" api:"required"`
+	Name        constant.LeftClickDrag        `json:"name" default:"left_click_drag"`
+	ToolsetName constant.Browser              `json:"toolset_name" default:"browser"`
+	Type        constant.ToolUse              `json:"type" default:"tool_use"`
+	// Which party invoked the tool call: the model directly, or a server tool on its
+	// behalf.
+	Caller BetaToolUseCallerUnion `json:"caller"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID          respjson.Field
+		Input       respjson.Field
+		Name        respjson.Field
+		ToolsetName respjson.Field
+		Type        respjson.Field
+		Caller      respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserLeftClickDragToolUseBlock) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserLeftClickDragToolUseBlock) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Left-click at a viewport coordinate or on an element by reference.
+type BetaBrowserLeftClickInput struct {
+	// Where to act: either a viewport coordinate or an element reference.
+	Target BetaBrowserClickTargetUnion `json:"target" api:"required"`
+	// Optional modifier key chord to hold for the duration of this action (e.g.
+	// "shift", "ctrl+shift", "cmd+alt").
+	Modifiers string `json:"modifiers" api:"nullable"`
+	// Tab to act on. Defaults to the active tab when omitted.
+	TabID string `json:"tab_id" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Target      respjson.Field
+		Modifiers   respjson.Field
+		TabID       respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserLeftClickInput) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserLeftClickInput) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaBrowserLeftClickToolUseBlock struct {
+	ID string `json:"id" api:"required"`
+	// Left-click at a viewport coordinate or on an element by reference.
+	Input       BetaBrowserLeftClickInput `json:"input" api:"required"`
+	Name        constant.LeftClick        `json:"name" default:"left_click"`
+	ToolsetName constant.Browser          `json:"toolset_name" default:"browser"`
+	Type        constant.ToolUse          `json:"type" default:"tool_use"`
+	// Which party invoked the tool call: the model directly, or a server tool on its
+	// behalf.
+	Caller BetaToolUseCallerUnion `json:"caller"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID          respjson.Field
+		Input       respjson.Field
+		Name        respjson.Field
+		ToolsetName respjson.Field
+		Type        respjson.Field
+		Caller      respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserLeftClickToolUseBlock) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserLeftClickToolUseBlock) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// `left_mouse_down`'s config overrides.
+type BetaBrowserLeftMouseDownConfig struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading bool `json:"defer_loading" api:"nullable"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled bool `json:"enabled" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserLeftMouseDownConfig) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserLeftMouseDownConfig) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaBrowserLeftMouseDownConfig to a
+// BetaBrowserLeftMouseDownConfigParam.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaBrowserLeftMouseDownConfigParam.Overrides()
+func (r BetaBrowserLeftMouseDownConfig) ToParam() BetaBrowserLeftMouseDownConfigParam {
+	return param.Override[BetaBrowserLeftMouseDownConfigParam](json.RawMessage(r.RawJSON()))
+}
+
+// `left_mouse_down`'s config overrides.
+type BetaBrowserLeftMouseDownConfigParam struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled param.Opt[bool] `json:"enabled,omitzero"`
+	paramObj
+}
+
+func (r BetaBrowserLeftMouseDownConfigParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaBrowserLeftMouseDownConfigParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaBrowserLeftMouseDownConfigParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Press and hold the left mouse button at a viewport coordinate. Pair with
+// left_mouse_up to perform a custom drag.
+type BetaBrowserLeftMouseDownInput struct {
+	// A point in the browser viewport, in viewport pixels (the same frame as a
+	// full-viewport screenshot).
+	Target BetaBrowserCoordinateTarget `json:"target" api:"required"`
+	// Tab to act on. Defaults to the active tab when omitted.
+	TabID string `json:"tab_id" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Target      respjson.Field
+		TabID       respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserLeftMouseDownInput) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserLeftMouseDownInput) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaBrowserLeftMouseDownToolUseBlock struct {
+	ID string `json:"id" api:"required"`
+	// Press and hold the left mouse button at a viewport coordinate. Pair with
+	// left_mouse_up to perform a custom drag.
+	Input       BetaBrowserLeftMouseDownInput `json:"input" api:"required"`
+	Name        constant.LeftMouseDown        `json:"name" default:"left_mouse_down"`
+	ToolsetName constant.Browser              `json:"toolset_name" default:"browser"`
+	Type        constant.ToolUse              `json:"type" default:"tool_use"`
+	// Which party invoked the tool call: the model directly, or a server tool on its
+	// behalf.
+	Caller BetaToolUseCallerUnion `json:"caller"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID          respjson.Field
+		Input       respjson.Field
+		Name        respjson.Field
+		ToolsetName respjson.Field
+		Type        respjson.Field
+		Caller      respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserLeftMouseDownToolUseBlock) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserLeftMouseDownToolUseBlock) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// `left_mouse_up`'s config overrides.
+type BetaBrowserLeftMouseUpConfig struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading bool `json:"defer_loading" api:"nullable"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled bool `json:"enabled" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserLeftMouseUpConfig) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserLeftMouseUpConfig) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaBrowserLeftMouseUpConfig to a
+// BetaBrowserLeftMouseUpConfigParam.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaBrowserLeftMouseUpConfigParam.Overrides()
+func (r BetaBrowserLeftMouseUpConfig) ToParam() BetaBrowserLeftMouseUpConfigParam {
+	return param.Override[BetaBrowserLeftMouseUpConfigParam](json.RawMessage(r.RawJSON()))
+}
+
+// `left_mouse_up`'s config overrides.
+type BetaBrowserLeftMouseUpConfigParam struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled param.Opt[bool] `json:"enabled,omitzero"`
+	paramObj
+}
+
+func (r BetaBrowserLeftMouseUpConfigParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaBrowserLeftMouseUpConfigParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaBrowserLeftMouseUpConfigParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Release the left mouse button at a viewport coordinate.
+type BetaBrowserLeftMouseUpInput struct {
+	// A point in the browser viewport, in viewport pixels (the same frame as a
+	// full-viewport screenshot).
+	Target BetaBrowserCoordinateTarget `json:"target" api:"required"`
+	// Tab to act on. Defaults to the active tab when omitted.
+	TabID string `json:"tab_id" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Target      respjson.Field
+		TabID       respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserLeftMouseUpInput) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserLeftMouseUpInput) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaBrowserLeftMouseUpToolUseBlock struct {
+	ID string `json:"id" api:"required"`
+	// Release the left mouse button at a viewport coordinate.
+	Input       BetaBrowserLeftMouseUpInput `json:"input" api:"required"`
+	Name        constant.LeftMouseUp        `json:"name" default:"left_mouse_up"`
+	ToolsetName constant.Browser            `json:"toolset_name" default:"browser"`
+	Type        constant.ToolUse            `json:"type" default:"tool_use"`
+	// Which party invoked the tool call: the model directly, or a server tool on its
+	// behalf.
+	Caller BetaToolUseCallerUnion `json:"caller"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID          respjson.Field
+		Input       respjson.Field
+		Name        respjson.Field
+		ToolsetName respjson.Field
+		Type        respjson.Field
+		Caller      respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserLeftMouseUpToolUseBlock) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserLeftMouseUpToolUseBlock) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// `list_tabs`'s config overrides.
+type BetaBrowserListTabsConfig struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading bool `json:"defer_loading" api:"nullable"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled bool `json:"enabled" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserListTabsConfig) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserListTabsConfig) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaBrowserListTabsConfig to a
+// BetaBrowserListTabsConfigParam.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaBrowserListTabsConfigParam.Overrides()
+func (r BetaBrowserListTabsConfig) ToParam() BetaBrowserListTabsConfigParam {
+	return param.Override[BetaBrowserListTabsConfigParam](json.RawMessage(r.RawJSON()))
+}
+
+// `list_tabs`'s config overrides.
+type BetaBrowserListTabsConfigParam struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled param.Opt[bool] `json:"enabled,omitzero"`
+	paramObj
+}
+
+func (r BetaBrowserListTabsConfigParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaBrowserListTabsConfigParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaBrowserListTabsConfigParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// List all open tabs with each tab's tab_id, title, and URL.
+type BetaBrowserListTabsInput struct {
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserListTabsInput) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserListTabsInput) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaBrowserListTabsToolUseBlock struct {
+	ID string `json:"id" api:"required"`
+	// List all open tabs with each tab's tab_id, title, and URL.
+	Input       BetaBrowserListTabsInput `json:"input" api:"required"`
+	Name        constant.ListTabs        `json:"name" default:"list_tabs"`
+	ToolsetName constant.Browser         `json:"toolset_name" default:"browser"`
+	Type        constant.ToolUse         `json:"type" default:"tool_use"`
+	// Which party invoked the tool call: the model directly, or a server tool on its
+	// behalf.
+	Caller BetaToolUseCallerUnion `json:"caller"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID          respjson.Field
+		Input       respjson.Field
+		Name        respjson.Field
+		ToolsetName respjson.Field
+		Type        respjson.Field
+		Caller      respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserListTabsToolUseBlock) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserListTabsToolUseBlock) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// `middle_click`'s config overrides.
+type BetaBrowserMiddleClickConfig struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading bool `json:"defer_loading" api:"nullable"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled bool `json:"enabled" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserMiddleClickConfig) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserMiddleClickConfig) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaBrowserMiddleClickConfig to a
+// BetaBrowserMiddleClickConfigParam.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaBrowserMiddleClickConfigParam.Overrides()
+func (r BetaBrowserMiddleClickConfig) ToParam() BetaBrowserMiddleClickConfigParam {
+	return param.Override[BetaBrowserMiddleClickConfigParam](json.RawMessage(r.RawJSON()))
+}
+
+// `middle_click`'s config overrides.
+type BetaBrowserMiddleClickConfigParam struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled param.Opt[bool] `json:"enabled,omitzero"`
+	paramObj
+}
+
+func (r BetaBrowserMiddleClickConfigParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaBrowserMiddleClickConfigParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaBrowserMiddleClickConfigParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Middle-click at a viewport coordinate or on an element by reference.
+type BetaBrowserMiddleClickInput struct {
+	// Where to act: either a viewport coordinate or an element reference.
+	Target BetaBrowserClickTargetUnion `json:"target" api:"required"`
+	// Optional modifier key chord to hold for the duration of this action (e.g.
+	// "shift", "ctrl+shift", "cmd+alt").
+	Modifiers string `json:"modifiers" api:"nullable"`
+	// Tab to act on. Defaults to the active tab when omitted.
+	TabID string `json:"tab_id" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Target      respjson.Field
+		Modifiers   respjson.Field
+		TabID       respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserMiddleClickInput) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserMiddleClickInput) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaBrowserMiddleClickToolUseBlock struct {
+	ID string `json:"id" api:"required"`
+	// Middle-click at a viewport coordinate or on an element by reference.
+	Input       BetaBrowserMiddleClickInput `json:"input" api:"required"`
+	Name        constant.MiddleClick        `json:"name" default:"middle_click"`
+	ToolsetName constant.Browser            `json:"toolset_name" default:"browser"`
+	Type        constant.ToolUse            `json:"type" default:"tool_use"`
+	// Which party invoked the tool call: the model directly, or a server tool on its
+	// behalf.
+	Caller BetaToolUseCallerUnion `json:"caller"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID          respjson.Field
+		Input       respjson.Field
+		Name        respjson.Field
+		ToolsetName respjson.Field
+		Type        respjson.Field
+		Caller      respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserMiddleClickToolUseBlock) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserMiddleClickToolUseBlock) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// `mouse_move`'s config overrides.
+type BetaBrowserMouseMoveConfig struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading bool `json:"defer_loading" api:"nullable"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled bool `json:"enabled" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserMouseMoveConfig) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserMouseMoveConfig) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaBrowserMouseMoveConfig to a
+// BetaBrowserMouseMoveConfigParam.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaBrowserMouseMoveConfigParam.Overrides()
+func (r BetaBrowserMouseMoveConfig) ToParam() BetaBrowserMouseMoveConfigParam {
+	return param.Override[BetaBrowserMouseMoveConfigParam](json.RawMessage(r.RawJSON()))
+}
+
+// `mouse_move`'s config overrides.
+type BetaBrowserMouseMoveConfigParam struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled param.Opt[bool] `json:"enabled,omitzero"`
+	paramObj
+}
+
+func (r BetaBrowserMouseMoveConfigParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaBrowserMouseMoveConfigParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaBrowserMouseMoveConfigParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Move the pointer to a viewport coordinate without clicking.
+type BetaBrowserMouseMoveInput struct {
+	// A point in the browser viewport, in viewport pixels (the same frame as a
+	// full-viewport screenshot).
+	Target BetaBrowserCoordinateTarget `json:"target" api:"required"`
+	// Tab to act on. Defaults to the active tab when omitted.
+	TabID string `json:"tab_id" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Target      respjson.Field
+		TabID       respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserMouseMoveInput) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserMouseMoveInput) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaBrowserMouseMoveToolUseBlock struct {
+	ID string `json:"id" api:"required"`
+	// Move the pointer to a viewport coordinate without clicking.
+	Input       BetaBrowserMouseMoveInput `json:"input" api:"required"`
+	Name        constant.MouseMove        `json:"name" default:"mouse_move"`
+	ToolsetName constant.Browser          `json:"toolset_name" default:"browser"`
+	Type        constant.ToolUse          `json:"type" default:"tool_use"`
+	// Which party invoked the tool call: the model directly, or a server tool on its
+	// behalf.
+	Caller BetaToolUseCallerUnion `json:"caller"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID          respjson.Field
+		Input       respjson.Field
+		Name        respjson.Field
+		ToolsetName respjson.Field
+		Type        respjson.Field
+		Caller      respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserMouseMoveToolUseBlock) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserMouseMoveToolUseBlock) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// `navigate`'s config overrides.
+type BetaBrowserNavigateConfig struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading bool `json:"defer_loading" api:"nullable"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled bool `json:"enabled" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserNavigateConfig) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserNavigateConfig) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaBrowserNavigateConfig to a
+// BetaBrowserNavigateConfigParam.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaBrowserNavigateConfigParam.Overrides()
+func (r BetaBrowserNavigateConfig) ToParam() BetaBrowserNavigateConfigParam {
+	return param.Override[BetaBrowserNavigateConfigParam](json.RawMessage(r.RawJSON()))
+}
+
+// `navigate`'s config overrides.
+type BetaBrowserNavigateConfigParam struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled param.Opt[bool] `json:"enabled,omitzero"`
+	paramObj
+}
+
+func (r BetaBrowserNavigateConfigParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaBrowserNavigateConfigParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaBrowserNavigateConfigParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Navigate to a URL, or go back/forward/reload in history. The protocol may be
+// omitted (defaults to https://).
+type BetaBrowserNavigateInput struct {
+	// The URL to navigate to, or "back" / "forward" / "reload" for history navigation.
+	URL string `json:"url" api:"required"`
+	// Tab to act on. Defaults to the active tab when omitted.
+	TabID string `json:"tab_id" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		URL         respjson.Field
+		TabID       respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserNavigateInput) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserNavigateInput) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaBrowserNavigateToolUseBlock struct {
+	ID string `json:"id" api:"required"`
+	// Navigate to a URL, or go back/forward/reload in history. The protocol may be
+	// omitted (defaults to https://).
+	Input       BetaBrowserNavigateInput `json:"input" api:"required"`
+	Name        constant.Navigate        `json:"name" default:"navigate"`
+	ToolsetName constant.Browser         `json:"toolset_name" default:"browser"`
+	Type        constant.ToolUse         `json:"type" default:"tool_use"`
+	// Which party invoked the tool call: the model directly, or a server tool on its
+	// behalf.
+	Caller BetaToolUseCallerUnion `json:"caller"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID          respjson.Field
+		Input       respjson.Field
+		Name        respjson.Field
+		ToolsetName respjson.Field
+		Type        respjson.Field
+		Caller      respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserNavigateToolUseBlock) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserNavigateToolUseBlock) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// `new_tab`'s config overrides.
+type BetaBrowserNewTabConfig struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading bool `json:"defer_loading" api:"nullable"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled bool `json:"enabled" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserNewTabConfig) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserNewTabConfig) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaBrowserNewTabConfig to a BetaBrowserNewTabConfigParam.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaBrowserNewTabConfigParam.Overrides()
+func (r BetaBrowserNewTabConfig) ToParam() BetaBrowserNewTabConfigParam {
+	return param.Override[BetaBrowserNewTabConfigParam](json.RawMessage(r.RawJSON()))
+}
+
+// `new_tab`'s config overrides.
+type BetaBrowserNewTabConfigParam struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled param.Opt[bool] `json:"enabled,omitzero"`
+	paramObj
+}
+
+func (r BetaBrowserNewTabConfigParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaBrowserNewTabConfigParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaBrowserNewTabConfigParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Open a new empty tab and return its tab_id.
+type BetaBrowserNewTabInput struct {
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserNewTabInput) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserNewTabInput) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaBrowserNewTabToolUseBlock struct {
+	ID string `json:"id" api:"required"`
+	// Open a new empty tab and return its tab_id.
+	Input       BetaBrowserNewTabInput `json:"input" api:"required"`
+	Name        constant.NewTab        `json:"name" default:"new_tab"`
+	ToolsetName constant.Browser       `json:"toolset_name" default:"browser"`
+	Type        constant.ToolUse       `json:"type" default:"tool_use"`
+	// Which party invoked the tool call: the model directly, or a server tool on its
+	// behalf.
+	Caller BetaToolUseCallerUnion `json:"caller"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID          respjson.Field
+		Input       respjson.Field
+		Name        respjson.Field
+		ToolsetName respjson.Field
+		Type        respjson.Field
+		Caller      respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserNewTabToolUseBlock) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserNewTabToolUseBlock) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// `read_console`'s config overrides.
+type BetaBrowserReadConsoleConfig struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading bool `json:"defer_loading" api:"nullable"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled bool `json:"enabled" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserReadConsoleConfig) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserReadConsoleConfig) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaBrowserReadConsoleConfig to a
+// BetaBrowserReadConsoleConfigParam.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaBrowserReadConsoleConfigParam.Overrides()
+func (r BetaBrowserReadConsoleConfig) ToParam() BetaBrowserReadConsoleConfigParam {
+	return param.Override[BetaBrowserReadConsoleConfigParam](json.RawMessage(r.RawJSON()))
+}
+
+// `read_console`'s config overrides.
+type BetaBrowserReadConsoleConfigParam struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled param.Opt[bool] `json:"enabled,omitzero"`
+	paramObj
+}
+
+func (r BetaBrowserReadConsoleConfigParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaBrowserReadConsoleConfigParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaBrowserReadConsoleConfigParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Return console output (log entries, errors, warnings) accumulated since the
+// driver attached to the tab and since the last read, one line per entry. An empty
+// result does not mean no traffic for a tab that predates attach.
+type BetaBrowserReadConsoleInput struct {
+	// Tab to act on. Defaults to the active tab when omitted.
+	TabID string `json:"tab_id" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		TabID       respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserReadConsoleInput) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserReadConsoleInput) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaBrowserReadConsoleToolUseBlock struct {
+	ID string `json:"id" api:"required"`
+	// Return console output (log entries, errors, warnings) accumulated since the
+	// driver attached to the tab and since the last read, one line per entry. An empty
+	// result does not mean no traffic for a tab that predates attach.
+	Input       BetaBrowserReadConsoleInput `json:"input" api:"required"`
+	Name        constant.ReadConsole        `json:"name" default:"read_console"`
+	ToolsetName constant.Browser            `json:"toolset_name" default:"browser"`
+	Type        constant.ToolUse            `json:"type" default:"tool_use"`
+	// Which party invoked the tool call: the model directly, or a server tool on its
+	// behalf.
+	Caller BetaToolUseCallerUnion `json:"caller"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID          respjson.Field
+		Input       respjson.Field
+		Name        respjson.Field
+		ToolsetName respjson.Field
+		Type        respjson.Field
+		Caller      respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserReadConsoleToolUseBlock) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserReadConsoleToolUseBlock) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// `read_network`'s config overrides.
+type BetaBrowserReadNetworkConfig struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading bool `json:"defer_loading" api:"nullable"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled bool `json:"enabled" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserReadNetworkConfig) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserReadNetworkConfig) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaBrowserReadNetworkConfig to a
+// BetaBrowserReadNetworkConfigParam.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaBrowserReadNetworkConfigParam.Overrides()
+func (r BetaBrowserReadNetworkConfig) ToParam() BetaBrowserReadNetworkConfigParam {
+	return param.Override[BetaBrowserReadNetworkConfigParam](json.RawMessage(r.RawJSON()))
+}
+
+// `read_network`'s config overrides.
+type BetaBrowserReadNetworkConfigParam struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled param.Opt[bool] `json:"enabled,omitzero"`
+	paramObj
+}
+
+func (r BetaBrowserReadNetworkConfigParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaBrowserReadNetworkConfigParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaBrowserReadNetworkConfigParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Return the network requests (method, URL, status, MIME type, timing) recorded
+// since the driver attached to the tab and since the last read, one line per
+// entry. An empty result does not mean no traffic for a tab that predates attach.
+type BetaBrowserReadNetworkInput struct {
+	// Tab to act on. Defaults to the active tab when omitted.
+	TabID string `json:"tab_id" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		TabID       respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserReadNetworkInput) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserReadNetworkInput) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaBrowserReadNetworkToolUseBlock struct {
+	ID string `json:"id" api:"required"`
+	// Return the network requests (method, URL, status, MIME type, timing) recorded
+	// since the driver attached to the tab and since the last read, one line per
+	// entry. An empty result does not mean no traffic for a tab that predates attach.
+	Input       BetaBrowserReadNetworkInput `json:"input" api:"required"`
+	Name        constant.ReadNetwork        `json:"name" default:"read_network"`
+	ToolsetName constant.Browser            `json:"toolset_name" default:"browser"`
+	Type        constant.ToolUse            `json:"type" default:"tool_use"`
+	// Which party invoked the tool call: the model directly, or a server tool on its
+	// behalf.
+	Caller BetaToolUseCallerUnion `json:"caller"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID          respjson.Field
+		Input       respjson.Field
+		Name        respjson.Field
+		ToolsetName respjson.Field
+		Type        respjson.Field
+		Caller      respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserReadNetworkToolUseBlock) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserReadNetworkToolUseBlock) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// `read_page`'s config overrides.
+type BetaBrowserReadPageConfig struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading bool `json:"defer_loading" api:"nullable"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled bool `json:"enabled" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserReadPageConfig) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserReadPageConfig) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaBrowserReadPageConfig to a
+// BetaBrowserReadPageConfigParam.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaBrowserReadPageConfigParam.Overrides()
+func (r BetaBrowserReadPageConfig) ToParam() BetaBrowserReadPageConfigParam {
+	return param.Override[BetaBrowserReadPageConfigParam](json.RawMessage(r.RawJSON()))
+}
+
+// `read_page`'s config overrides.
+type BetaBrowserReadPageConfigParam struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled param.Opt[bool] `json:"enabled,omitzero"`
+	paramObj
+}
+
+func (r BetaBrowserReadPageConfigParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaBrowserReadPageConfigParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaBrowserReadPageConfigParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaBrowserReadPageFilter string
+
+const (
+	BetaBrowserReadPageFilterAll         BetaBrowserReadPageFilter = "all"
+	BetaBrowserReadPageFilterInteractive BetaBrowserReadPageFilter = "interactive"
+)
+
+// Return a structured accessibility tree of the page (or the subtree rooted at
+// `ref`), with element references like [ref_7] that can be used as targets on
+// later actions. Output is capped at 50,000 characters — narrow with `ref` or a
+// smaller `depth` when exceeded.
+type BetaBrowserReadPageInput struct {
+	// Maximum tree depth. Default 15.
+	Depth int64 `json:"depth" api:"nullable"`
+	// Which elements to include. Omitted: every visible element. "interactive":
+	// interactive elements only. "all": additionally includes off-viewport elements.
+	//
+	// Any of "all", "interactive".
+	Filter BetaBrowserReadPageFilter `json:"filter" api:"nullable"`
+	// Element reference to read a subtree from. Omit to read from the page root.
+	Ref string `json:"ref" api:"nullable"`
+	// Tab to act on. Defaults to the active tab when omitted.
+	TabID string `json:"tab_id" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Depth       respjson.Field
+		Filter      respjson.Field
+		Ref         respjson.Field
+		TabID       respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserReadPageInput) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserReadPageInput) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaBrowserReadPageToolUseBlock struct {
+	ID string `json:"id" api:"required"`
+	// Return a structured accessibility tree of the page (or the subtree rooted at
+	// `ref`), with element references like [ref_7] that can be used as targets on
+	// later actions. Output is capped at 50,000 characters — narrow with `ref` or a
+	// smaller `depth` when exceeded.
+	Input       BetaBrowserReadPageInput `json:"input" api:"required"`
+	Name        constant.ReadPage        `json:"name" default:"read_page"`
+	ToolsetName constant.Browser         `json:"toolset_name" default:"browser"`
+	Type        constant.ToolUse         `json:"type" default:"tool_use"`
+	// Which party invoked the tool call: the model directly, or a server tool on its
+	// behalf.
+	Caller BetaToolUseCallerUnion `json:"caller"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID          respjson.Field
+		Input       respjson.Field
+		Name        respjson.Field
+		ToolsetName respjson.Field
+		Type        respjson.Field
+		Caller      respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserReadPageToolUseBlock) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserReadPageToolUseBlock) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// An element on the page, identified by a reference from a prior `read_page` or
+// `find` result. References are scoped to the tab that produced them and become
+// stale after navigation or a major re-render.
+type BetaBrowserRefTarget struct {
+	// An element reference (e.g. "ref_7") returned by a prior `read_page` or `find`
+	// result.
+	Ref  string       `json:"ref" api:"required"`
+	Type constant.Ref `json:"type" default:"ref"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Ref         respjson.Field
+		Type        respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserRefTarget) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserRefTarget) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// `right_click`'s config overrides.
+type BetaBrowserRightClickConfig struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading bool `json:"defer_loading" api:"nullable"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled bool `json:"enabled" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserRightClickConfig) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserRightClickConfig) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaBrowserRightClickConfig to a
+// BetaBrowserRightClickConfigParam.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaBrowserRightClickConfigParam.Overrides()
+func (r BetaBrowserRightClickConfig) ToParam() BetaBrowserRightClickConfigParam {
+	return param.Override[BetaBrowserRightClickConfigParam](json.RawMessage(r.RawJSON()))
+}
+
+// `right_click`'s config overrides.
+type BetaBrowserRightClickConfigParam struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled param.Opt[bool] `json:"enabled,omitzero"`
+	paramObj
+}
+
+func (r BetaBrowserRightClickConfigParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaBrowserRightClickConfigParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaBrowserRightClickConfigParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Right-click at a viewport coordinate or on an element by reference.
+type BetaBrowserRightClickInput struct {
+	// Where to act: either a viewport coordinate or an element reference.
+	Target BetaBrowserClickTargetUnion `json:"target" api:"required"`
+	// Optional modifier key chord to hold for the duration of this action (e.g.
+	// "shift", "ctrl+shift", "cmd+alt").
+	Modifiers string `json:"modifiers" api:"nullable"`
+	// Tab to act on. Defaults to the active tab when omitted.
+	TabID string `json:"tab_id" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Target      respjson.Field
+		Modifiers   respjson.Field
+		TabID       respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserRightClickInput) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserRightClickInput) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaBrowserRightClickToolUseBlock struct {
+	ID string `json:"id" api:"required"`
+	// Right-click at a viewport coordinate or on an element by reference.
+	Input       BetaBrowserRightClickInput `json:"input" api:"required"`
+	Name        constant.RightClick        `json:"name" default:"right_click"`
+	ToolsetName constant.Browser           `json:"toolset_name" default:"browser"`
+	Type        constant.ToolUse           `json:"type" default:"tool_use"`
+	// Which party invoked the tool call: the model directly, or a server tool on its
+	// behalf.
+	Caller BetaToolUseCallerUnion `json:"caller"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID          respjson.Field
+		Input       respjson.Field
+		Name        respjson.Field
+		ToolsetName respjson.Field
+		Type        respjson.Field
+		Caller      respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserRightClickToolUseBlock) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserRightClickToolUseBlock) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// `screenshot`'s config overrides.
+type BetaBrowserScreenshotConfig struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading bool `json:"defer_loading" api:"nullable"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled bool `json:"enabled" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserScreenshotConfig) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserScreenshotConfig) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaBrowserScreenshotConfig to a
+// BetaBrowserScreenshotConfigParam.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaBrowserScreenshotConfigParam.Overrides()
+func (r BetaBrowserScreenshotConfig) ToParam() BetaBrowserScreenshotConfigParam {
+	return param.Override[BetaBrowserScreenshotConfigParam](json.RawMessage(r.RawJSON()))
+}
+
+// `screenshot`'s config overrides.
+type BetaBrowserScreenshotConfigParam struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled param.Opt[bool] `json:"enabled,omitzero"`
+	paramObj
+}
+
+func (r BetaBrowserScreenshotConfigParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaBrowserScreenshotConfigParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaBrowserScreenshotConfigParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Capture the current browser viewport.
+type BetaBrowserScreenshotInput struct {
+	// Tab to act on. Defaults to the active tab when omitted.
+	TabID string `json:"tab_id" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		TabID       respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserScreenshotInput) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserScreenshotInput) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaBrowserScreenshotToolUseBlock struct {
+	ID string `json:"id" api:"required"`
+	// Capture the current browser viewport.
+	Input       BetaBrowserScreenshotInput `json:"input" api:"required"`
+	Name        constant.Screenshot        `json:"name" default:"screenshot"`
+	ToolsetName constant.Browser           `json:"toolset_name" default:"browser"`
+	Type        constant.ToolUse           `json:"type" default:"tool_use"`
+	// Which party invoked the tool call: the model directly, or a server tool on its
+	// behalf.
+	Caller BetaToolUseCallerUnion `json:"caller"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID          respjson.Field
+		Input       respjson.Field
+		Name        respjson.Field
+		ToolsetName respjson.Field
+		Type        respjson.Field
+		Caller      respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserScreenshotToolUseBlock) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserScreenshotToolUseBlock) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// `scroll`'s config overrides.
+type BetaBrowserScrollConfig struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading bool `json:"defer_loading" api:"nullable"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled bool `json:"enabled" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserScrollConfig) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserScrollConfig) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaBrowserScrollConfig to a BetaBrowserScrollConfigParam.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaBrowserScrollConfigParam.Overrides()
+func (r BetaBrowserScrollConfig) ToParam() BetaBrowserScrollConfigParam {
+	return param.Override[BetaBrowserScrollConfigParam](json.RawMessage(r.RawJSON()))
+}
+
+// `scroll`'s config overrides.
+type BetaBrowserScrollConfigParam struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled param.Opt[bool] `json:"enabled,omitzero"`
+	paramObj
+}
+
+func (r BetaBrowserScrollConfigParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaBrowserScrollConfigParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaBrowserScrollConfigParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaBrowserScrollDirection string
+
+const (
+	BetaBrowserScrollDirectionUp    BetaBrowserScrollDirection = "up"
+	BetaBrowserScrollDirectionDown  BetaBrowserScrollDirection = "down"
+	BetaBrowserScrollDirectionLeft  BetaBrowserScrollDirection = "left"
+	BetaBrowserScrollDirectionRight BetaBrowserScrollDirection = "right"
+)
+
+// Scroll at a viewport position. `target` must be a coordinate target.
+type BetaBrowserScrollInput struct {
+	// Any of "up", "down", "left", "right".
+	ScrollDirection BetaBrowserScrollDirection `json:"scroll_direction" api:"required"`
+	// A point in the browser viewport, in viewport pixels (the same frame as a
+	// full-viewport screenshot).
+	Target BetaBrowserCoordinateTarget `json:"target" api:"required"`
+	// Scroll-wheel notches (1–10). Default 3.
+	ScrollAmount int64 `json:"scroll_amount" api:"nullable"`
+	// Tab to act on. Defaults to the active tab when omitted.
+	TabID string `json:"tab_id" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ScrollDirection respjson.Field
+		Target          respjson.Field
+		ScrollAmount    respjson.Field
+		TabID           respjson.Field
+		ExtraFields     map[string]respjson.Field
+		raw             string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserScrollInput) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserScrollInput) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// `scroll_to`'s config overrides.
+type BetaBrowserScrollToConfig struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading bool `json:"defer_loading" api:"nullable"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled bool `json:"enabled" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserScrollToConfig) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserScrollToConfig) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaBrowserScrollToConfig to a
+// BetaBrowserScrollToConfigParam.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaBrowserScrollToConfigParam.Overrides()
+func (r BetaBrowserScrollToConfig) ToParam() BetaBrowserScrollToConfigParam {
+	return param.Override[BetaBrowserScrollToConfigParam](json.RawMessage(r.RawJSON()))
+}
+
+// `scroll_to`'s config overrides.
+type BetaBrowserScrollToConfigParam struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled param.Opt[bool] `json:"enabled,omitzero"`
+	paramObj
+}
+
+func (r BetaBrowserScrollToConfigParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaBrowserScrollToConfigParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaBrowserScrollToConfigParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Scroll an element into view.
+type BetaBrowserScrollToInput struct {
+	// An element on the page, identified by a reference from a prior `read_page` or
+	// `find` result. References are scoped to the tab that produced them and become
+	// stale after navigation or a major re-render.
+	Target BetaBrowserRefTarget `json:"target" api:"required"`
+	// Tab to act on. Defaults to the active tab when omitted.
+	TabID string `json:"tab_id" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Target      respjson.Field
+		TabID       respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserScrollToInput) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserScrollToInput) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaBrowserScrollToToolUseBlock struct {
+	ID string `json:"id" api:"required"`
+	// Scroll an element into view.
+	Input       BetaBrowserScrollToInput `json:"input" api:"required"`
+	Name        constant.ScrollTo        `json:"name" default:"scroll_to"`
+	ToolsetName constant.Browser         `json:"toolset_name" default:"browser"`
+	Type        constant.ToolUse         `json:"type" default:"tool_use"`
+	// Which party invoked the tool call: the model directly, or a server tool on its
+	// behalf.
+	Caller BetaToolUseCallerUnion `json:"caller"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID          respjson.Field
+		Input       respjson.Field
+		Name        respjson.Field
+		ToolsetName respjson.Field
+		Type        respjson.Field
+		Caller      respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserScrollToToolUseBlock) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserScrollToToolUseBlock) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaBrowserScrollToolUseBlock struct {
+	ID string `json:"id" api:"required"`
+	// Scroll at a viewport position. `target` must be a coordinate target.
+	Input       BetaBrowserScrollInput `json:"input" api:"required"`
+	Name        constant.Scroll        `json:"name" default:"scroll"`
+	ToolsetName constant.Browser       `json:"toolset_name" default:"browser"`
+	Type        constant.ToolUse       `json:"type" default:"tool_use"`
+	// Which party invoked the tool call: the model directly, or a server tool on its
+	// behalf.
+	Caller BetaToolUseCallerUnion `json:"caller"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID          respjson.Field
+		Input       respjson.Field
+		Name        respjson.Field
+		ToolsetName respjson.Field
+		Type        respjson.Field
+		Caller      respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserScrollToolUseBlock) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserScrollToolUseBlock) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// The caller's browser state after a browser toolset member call — the full
+// inventory of open tabs, which tab is active, and any side effects (tabs opened,
+// download state changes) the call produced.
+//
+// At most one per `tool_result`, only on a non-error result answering a browser
+// toolset member `tool_use`. The server renders the model-visible text from it;
+// the model never sees the raw fields.
+//
+// The properties Tabs, Type are required.
+type BetaBrowserStateBlockParam struct {
+	// All tabs open in the browser after this call — the full inventory, not a delta.
+	// May be empty. Whenever non-empty, exactly one entry carries `active: true`.
+	Tabs []BetaBrowserStateTabEntryParam `json:"tabs,omitzero" api:"required"`
+	// Tabs opened and download state changes during this call. "Nothing to report" is
+	// expressed by omitting the field, never by an empty list.
+	StateChanges []BetaBrowserStateChangeUnionParam `json:"state_changes,omitzero"`
+	// Create a cache control breakpoint at this content block.
+	CacheControl BetaCacheControlEphemeralParam `json:"cache_control,omitzero"`
+	// This field can be elided, and will marshal its zero value as "browser_state".
+	Type constant.BrowserState `json:"type" default:"browser_state"`
+	paramObj
+}
+
+func (r BetaBrowserStateBlockParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaBrowserStateBlockParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaBrowserStateBlockParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+func BetaBrowserStateChangeParamOfTabOpened(tabID string) BetaBrowserStateChangeUnionParam {
+	var tabOpened BetaBrowserStateChangeTabOpenedParam
+	tabOpened.TabID = tabID
+	return BetaBrowserStateChangeUnionParam{OfTabOpened: &tabOpened}
+}
+
+func BetaBrowserStateChangeParamOfDownloadStarted(downloadID string, url string) BetaBrowserStateChangeUnionParam {
+	var downloadStarted BetaBrowserStateChangeDownloadStartedParam
+	downloadStarted.DownloadID = downloadID
+	downloadStarted.URL = url
+	return BetaBrowserStateChangeUnionParam{OfDownloadStarted: &downloadStarted}
+}
+
+func BetaBrowserStateChangeParamOfDownloadCompleted(downloadID string, url string) BetaBrowserStateChangeUnionParam {
+	var downloadCompleted BetaBrowserStateChangeDownloadCompletedParam
+	downloadCompleted.DownloadID = downloadID
+	downloadCompleted.URL = url
+	return BetaBrowserStateChangeUnionParam{OfDownloadCompleted: &downloadCompleted}
+}
+
+func BetaBrowserStateChangeParamOfDownloadFailed(downloadID string, url string) BetaBrowserStateChangeUnionParam {
+	var downloadFailed BetaBrowserStateChangeDownloadFailedParam
+	downloadFailed.DownloadID = downloadID
+	downloadFailed.URL = url
+	return BetaBrowserStateChangeUnionParam{OfDownloadFailed: &downloadFailed}
+}
+
+// Only one field can be non-zero.
+//
+// Use [param.IsOmitted] to confirm if a field is set.
+type BetaBrowserStateChangeUnionParam struct {
+	OfTabOpened         *BetaBrowserStateChangeTabOpenedParam         `json:",omitzero,inline"`
+	OfDownloadStarted   *BetaBrowserStateChangeDownloadStartedParam   `json:",omitzero,inline"`
+	OfDownloadCompleted *BetaBrowserStateChangeDownloadCompletedParam `json:",omitzero,inline"`
+	OfDownloadFailed    *BetaBrowserStateChangeDownloadFailedParam    `json:",omitzero,inline"`
+	paramUnion
+}
+
+func (u BetaBrowserStateChangeUnionParam) MarshalJSON() ([]byte, error) {
+	return param.MarshalUnion(u, u.OfTabOpened, u.OfDownloadStarted, u.OfDownloadCompleted, u.OfDownloadFailed)
+}
+func (u *BetaBrowserStateChangeUnionParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, u)
+}
+
+func (u *BetaBrowserStateChangeUnionParam) asAny() any {
+	if !param.IsOmitted(u.OfTabOpened) {
+		return u.OfTabOpened
+	} else if !param.IsOmitted(u.OfDownloadStarted) {
+		return u.OfDownloadStarted
+	} else if !param.IsOmitted(u.OfDownloadCompleted) {
+		return u.OfDownloadCompleted
+	} else if !param.IsOmitted(u.OfDownloadFailed) {
+		return u.OfDownloadFailed
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u BetaBrowserStateChangeUnionParam) GetTabID() *string {
+	if vt := u.OfTabOpened; vt != nil {
+		return &vt.TabID
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u BetaBrowserStateChangeUnionParam) GetPath() *string {
+	if vt := u.OfDownloadCompleted; vt != nil && vt.Path.Valid() {
+		return &vt.Path.Value
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u BetaBrowserStateChangeUnionParam) GetSizeBytes() *int64 {
+	if vt := u.OfDownloadCompleted; vt != nil && vt.SizeBytes.Valid() {
+		return &vt.SizeBytes.Value
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u BetaBrowserStateChangeUnionParam) GetError() *string {
+	if vt := u.OfDownloadFailed; vt != nil && vt.Error.Valid() {
+		return &vt.Error.Value
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u BetaBrowserStateChangeUnionParam) GetType() *string {
+	if vt := u.OfTabOpened; vt != nil {
+		return paramutil.AddrOrDefault(vt.Type)
+	} else if vt := u.OfDownloadStarted; vt != nil {
+		return paramutil.AddrOrDefault(vt.Type)
+	} else if vt := u.OfDownloadCompleted; vt != nil {
+		return paramutil.AddrOrDefault(vt.Type)
+	} else if vt := u.OfDownloadFailed; vt != nil {
+		return paramutil.AddrOrDefault(vt.Type)
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u BetaBrowserStateChangeUnionParam) GetDownloadID() *string {
+	if vt := u.OfDownloadStarted; vt != nil {
+		return (*string)(&vt.DownloadID)
+	} else if vt := u.OfDownloadCompleted; vt != nil {
+		return (*string)(&vt.DownloadID)
+	} else if vt := u.OfDownloadFailed; vt != nil {
+		return (*string)(&vt.DownloadID)
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u BetaBrowserStateChangeUnionParam) GetURL() *string {
+	if vt := u.OfDownloadStarted; vt != nil {
+		return (*string)(&vt.URL)
+	} else if vt := u.OfDownloadCompleted; vt != nil {
+		return (*string)(&vt.URL)
+	} else if vt := u.OfDownloadFailed; vt != nil {
+		return (*string)(&vt.URL)
+	}
+	return nil
+}
+
+func init() {
+	apijson.RegisterUnion[BetaBrowserStateChangeUnionParam](
+		"type",
+		apijson.Discriminator[BetaBrowserStateChangeTabOpenedParam]("tab_opened"),
+		apijson.Discriminator[BetaBrowserStateChangeDownloadStartedParam]("download_started"),
+		apijson.Discriminator[BetaBrowserStateChangeDownloadCompletedParam]("download_completed"),
+		apijson.Discriminator[BetaBrowserStateChangeDownloadFailedParam]("download_failed"),
+	)
+}
+
+// A file download that finished during this call, reported with the same
+// `download_id` as its `download_started` — or without a prior `download_started`,
+// when the download finished during the call that started it (at most one state
+// change per `download_id` per result).
+//
+// The properties DownloadID, Type, URL are required.
+type BetaBrowserStateChangeDownloadCompletedParam struct {
+	// The caller-assigned identifier for this download, stable across the state
+	// changes reporting it.
+	DownloadID string `json:"download_id" api:"required"`
+	// The final post-redirect URL the download was served from.
+	URL string `json:"url" api:"required"`
+	// Where the executor saved the file, on the executor's filesystem. Only included
+	// when another tool in the same environment can read the file at that path.
+	Path param.Opt[string] `json:"path,omitzero"`
+	// The completed download's size.
+	SizeBytes param.Opt[int64] `json:"size_bytes,omitzero"`
+	// This field can be elided, and will marshal its zero value as
+	// "download_completed".
+	Type constant.DownloadCompleted `json:"type" default:"download_completed"`
+	paramObj
+}
+
+func (r BetaBrowserStateChangeDownloadCompletedParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaBrowserStateChangeDownloadCompletedParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaBrowserStateChangeDownloadCompletedParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// A file download that failed — or was cancelled — during this call.
+//
+// The properties DownloadID, Type, URL are required.
+type BetaBrowserStateChangeDownloadFailedParam struct {
+	// The caller-assigned identifier for this download, stable across the state
+	// changes reporting it.
+	DownloadID string `json:"download_id" api:"required"`
+	// The final post-redirect URL the download was served from.
+	URL string `json:"url" api:"required"`
+	// The failure or cancellation detail, when known.
+	Error param.Opt[string] `json:"error,omitzero"`
+	// This field can be elided, and will marshal its zero value as "download_failed".
+	Type constant.DownloadFailed `json:"type" default:"download_failed"`
+	paramObj
+}
+
+func (r BetaBrowserStateChangeDownloadFailedParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaBrowserStateChangeDownloadFailedParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaBrowserStateChangeDownloadFailedParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// A file download that started during this call.
+//
+// The properties DownloadID, Type, URL are required.
+type BetaBrowserStateChangeDownloadStartedParam struct {
+	// The caller-assigned identifier for this download, stable across the state
+	// changes reporting it.
+	DownloadID string `json:"download_id" api:"required"`
+	// The final post-redirect URL the download was served from.
+	URL string `json:"url" api:"required"`
+	// This field can be elided, and will marshal its zero value as "download_started".
+	Type constant.DownloadStarted `json:"type" default:"download_started"`
+	paramObj
+}
+
+func (r BetaBrowserStateChangeDownloadStartedParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaBrowserStateChangeDownloadStartedParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaBrowserStateChangeDownloadStartedParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// A tab this call's execution opened that remains open at its end — the creation
+// delta of the `tabs` inventory, not an event log.
+//
+// Carries only the `tab_id`; the tab's `title` and `url` live on its `tabs` entry,
+// which must include the same `tab_id`. A tab opened during a failed call gets no
+// deferred `tab_opened`; it simply appears in the next result's `tabs` inventory.
+//
+// The properties TabID, Type are required.
+type BetaBrowserStateChangeTabOpenedParam struct {
+	// The `tab_id` of the opened tab, present in `tabs`.
+	TabID string `json:"tab_id" api:"required"`
+	// This field can be elided, and will marshal its zero value as "tab_opened".
+	Type constant.TabOpened `json:"type" default:"tab_opened"`
+	paramObj
+}
+
+func (r BetaBrowserStateChangeTabOpenedParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaBrowserStateChangeTabOpenedParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaBrowserStateChangeTabOpenedParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// One open browser tab reported in a `browser_state` block's `tabs` inventory.
+//
+// `tab_id` is the caller-assigned identifier for the tab; `title` and `url`
+// describe the page the tab is currently showing and may be empty strings (a blank
+// tab legitimately has both empty). `active` marks the tab that is active after
+// this call; whenever `tabs` is non-empty, exactly one entry is marked.
+//
+// The properties TabID, Title, URL are required.
+type BetaBrowserStateTabEntryParam struct {
+	// The caller-assigned identifier for this tab, unique within the inventory.
+	TabID string `json:"tab_id" api:"required"`
+	// The title of the page the tab is showing. May be empty.
+	Title string `json:"title" api:"required"`
+	// The URL of the page the tab is showing. May be empty.
+	URL string `json:"url" api:"required"`
+	// Whether this tab is the active tab after this call. Whenever `tabs` is
+	// non-empty, exactly one entry is marked `active: true`.
+	Active param.Opt[bool] `json:"active,omitzero"`
+	paramObj
+}
+
+func (r BetaBrowserStateTabEntryParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaBrowserStateTabEntryParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaBrowserStateTabEntryParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// `switch_tab`'s config overrides.
+type BetaBrowserSwitchTabConfig struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading bool `json:"defer_loading" api:"nullable"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled bool `json:"enabled" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserSwitchTabConfig) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserSwitchTabConfig) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaBrowserSwitchTabConfig to a
+// BetaBrowserSwitchTabConfigParam.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaBrowserSwitchTabConfigParam.Overrides()
+func (r BetaBrowserSwitchTabConfig) ToParam() BetaBrowserSwitchTabConfigParam {
+	return param.Override[BetaBrowserSwitchTabConfigParam](json.RawMessage(r.RawJSON()))
+}
+
+// `switch_tab`'s config overrides.
+type BetaBrowserSwitchTabConfigParam struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled param.Opt[bool] `json:"enabled,omitzero"`
+	paramObj
+}
+
+func (r BetaBrowserSwitchTabConfigParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaBrowserSwitchTabConfigParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaBrowserSwitchTabConfigParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Make the tab with the given tab_id the active tab — the tab that actions without
+// a tab_id apply to.
+type BetaBrowserSwitchTabInput struct {
+	// The tab to switch to.
+	TabID string `json:"tab_id" api:"required"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		TabID       respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserSwitchTabInput) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserSwitchTabInput) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaBrowserSwitchTabToolUseBlock struct {
+	ID string `json:"id" api:"required"`
+	// Make the tab with the given tab_id the active tab — the tab that actions without
+	// a tab_id apply to.
+	Input       BetaBrowserSwitchTabInput `json:"input" api:"required"`
+	Name        constant.SwitchTab        `json:"name" default:"switch_tab"`
+	ToolsetName constant.Browser          `json:"toolset_name" default:"browser"`
+	Type        constant.ToolUse          `json:"type" default:"tool_use"`
+	// Which party invoked the tool call: the model directly, or a server tool on its
+	// behalf.
+	Caller BetaToolUseCallerUnion `json:"caller"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID          respjson.Field
+		Input       respjson.Field
+		Name        respjson.Field
+		ToolsetName respjson.Field
+		Type        respjson.Field
+		Caller      respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserSwitchTabToolUseBlock) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserSwitchTabToolUseBlock) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// BetaBrowserToolUseBlockUnion contains all possible properties and values from
+// [BetaBrowserNavigateToolUseBlock], [BetaBrowserListTabsToolUseBlock],
+// [BetaBrowserNewTabToolUseBlock], [BetaBrowserSwitchTabToolUseBlock],
+// [BetaBrowserCloseTabToolUseBlock], [BetaBrowserReadPageToolUseBlock],
+// [BetaBrowserGetPageTextToolUseBlock], [BetaBrowserReadConsoleToolUseBlock],
+// [BetaBrowserReadNetworkToolUseBlock], [BetaBrowserFindToolUseBlock],
+// [BetaBrowserFormInputToolUseBlock], [BetaBrowserFileUploadToolUseBlock],
+// [BetaBrowserScrollToToolUseBlock], [BetaBrowserScreenshotToolUseBlock],
+// [BetaBrowserZoomToolUseBlock], [BetaBrowserLeftClickToolUseBlock],
+// [BetaBrowserRightClickToolUseBlock], [BetaBrowserMiddleClickToolUseBlock],
+// [BetaBrowserDoubleClickToolUseBlock], [BetaBrowserTripleClickToolUseBlock],
+// [BetaBrowserHoverToolUseBlock], [BetaBrowserLeftClickDragToolUseBlock],
+// [BetaBrowserLeftMouseDownToolUseBlock], [BetaBrowserLeftMouseUpToolUseBlock],
+// [BetaBrowserMouseMoveToolUseBlock], [BetaBrowserScrollToolUseBlock],
+// [BetaBrowserTypeToolUseBlock], [BetaBrowserKeyToolUseBlock],
+// [BetaBrowserHoldKeyToolUseBlock], [BetaBrowserWaitToolUseBlock],
+// [BetaBrowserJavascriptExecToolUseBlock].
+//
+// Use the [BetaBrowserToolUseBlockUnion.AsAny] method to switch on the variant.
+//
+// Use the methods beginning with 'As' to cast the union to one of its variants.
+type BetaBrowserToolUseBlockUnion struct {
+	ID string `json:"id"`
+	// This field is a union of [BetaBrowserNavigateInput], [BetaBrowserListTabsInput],
+	// [BetaBrowserNewTabInput], [BetaBrowserSwitchTabInput],
+	// [BetaBrowserCloseTabInput], [BetaBrowserReadPageInput],
+	// [BetaBrowserGetPageTextInput], [BetaBrowserReadConsoleInput],
+	// [BetaBrowserReadNetworkInput], [BetaBrowserFindInput],
+	// [BetaBrowserFormInputInput], [BetaBrowserFileUploadInput],
+	// [BetaBrowserScrollToInput], [BetaBrowserScreenshotInput],
+	// [BetaBrowserZoomInput], [BetaBrowserLeftClickInput],
+	// [BetaBrowserRightClickInput], [BetaBrowserMiddleClickInput],
+	// [BetaBrowserDoubleClickInput], [BetaBrowserTripleClickInput],
+	// [BetaBrowserHoverInput], [BetaBrowserLeftClickDragInput],
+	// [BetaBrowserLeftMouseDownInput], [BetaBrowserLeftMouseUpInput],
+	// [BetaBrowserMouseMoveInput], [BetaBrowserScrollInput], [BetaBrowserTypeInput],
+	// [BetaBrowserKeyInput], [BetaBrowserHoldKeyInput], [BetaBrowserWaitInput],
+	// [BetaBrowserJavascriptExecInput]
+	Input BetaBrowserToolUseBlockUnionInput `json:"input"`
+	// Any of "navigate", "list_tabs", "new_tab", "switch_tab", "close_tab",
+	// "read_page", "get_page_text", "read_console", "read_network", "find",
+	// "form_input", "file_upload", "scroll_to", "screenshot", "zoom", "left_click",
+	// "right_click", "middle_click", "double_click", "triple_click", "hover",
+	// "left_click_drag", "left_mouse_down", "left_mouse_up", "mouse_move", "scroll",
+	// "type", "key", "hold_key", "wait", "javascript_exec".
+	Name string `json:"name"`
+	// This field is from variant [BetaBrowserNavigateToolUseBlock].
+	ToolsetName constant.Browser `json:"toolset_name"`
+	// This field is from variant [BetaBrowserNavigateToolUseBlock].
+	Type constant.ToolUse `json:"type"`
+	// This field is from variant [BetaBrowserNavigateToolUseBlock].
+	Caller BetaToolUseCallerUnion `json:"caller"`
+	JSON   struct {
+		ID          respjson.Field
+		Input       respjson.Field
+		Name        respjson.Field
+		ToolsetName respjson.Field
+		Type        respjson.Field
+		Caller      respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// anyBetaBrowserToolUseBlock is implemented by each variant of
+// [BetaBrowserToolUseBlockUnion] to add type safety for the return type of
+// [BetaBrowserToolUseBlockUnion.AsAny]
+type anyBetaBrowserToolUseBlock interface {
+	implBetaBrowserToolUseBlockUnion()
+}
+
+func (BetaBrowserNavigateToolUseBlock) implBetaBrowserToolUseBlockUnion()       {}
+func (BetaBrowserListTabsToolUseBlock) implBetaBrowserToolUseBlockUnion()       {}
+func (BetaBrowserNewTabToolUseBlock) implBetaBrowserToolUseBlockUnion()         {}
+func (BetaBrowserSwitchTabToolUseBlock) implBetaBrowserToolUseBlockUnion()      {}
+func (BetaBrowserCloseTabToolUseBlock) implBetaBrowserToolUseBlockUnion()       {}
+func (BetaBrowserReadPageToolUseBlock) implBetaBrowserToolUseBlockUnion()       {}
+func (BetaBrowserGetPageTextToolUseBlock) implBetaBrowserToolUseBlockUnion()    {}
+func (BetaBrowserReadConsoleToolUseBlock) implBetaBrowserToolUseBlockUnion()    {}
+func (BetaBrowserReadNetworkToolUseBlock) implBetaBrowserToolUseBlockUnion()    {}
+func (BetaBrowserFindToolUseBlock) implBetaBrowserToolUseBlockUnion()           {}
+func (BetaBrowserFormInputToolUseBlock) implBetaBrowserToolUseBlockUnion()      {}
+func (BetaBrowserFileUploadToolUseBlock) implBetaBrowserToolUseBlockUnion()     {}
+func (BetaBrowserScrollToToolUseBlock) implBetaBrowserToolUseBlockUnion()       {}
+func (BetaBrowserScreenshotToolUseBlock) implBetaBrowserToolUseBlockUnion()     {}
+func (BetaBrowserZoomToolUseBlock) implBetaBrowserToolUseBlockUnion()           {}
+func (BetaBrowserLeftClickToolUseBlock) implBetaBrowserToolUseBlockUnion()      {}
+func (BetaBrowserRightClickToolUseBlock) implBetaBrowserToolUseBlockUnion()     {}
+func (BetaBrowserMiddleClickToolUseBlock) implBetaBrowserToolUseBlockUnion()    {}
+func (BetaBrowserDoubleClickToolUseBlock) implBetaBrowserToolUseBlockUnion()    {}
+func (BetaBrowserTripleClickToolUseBlock) implBetaBrowserToolUseBlockUnion()    {}
+func (BetaBrowserHoverToolUseBlock) implBetaBrowserToolUseBlockUnion()          {}
+func (BetaBrowserLeftClickDragToolUseBlock) implBetaBrowserToolUseBlockUnion()  {}
+func (BetaBrowserLeftMouseDownToolUseBlock) implBetaBrowserToolUseBlockUnion()  {}
+func (BetaBrowserLeftMouseUpToolUseBlock) implBetaBrowserToolUseBlockUnion()    {}
+func (BetaBrowserMouseMoveToolUseBlock) implBetaBrowserToolUseBlockUnion()      {}
+func (BetaBrowserScrollToolUseBlock) implBetaBrowserToolUseBlockUnion()         {}
+func (BetaBrowserTypeToolUseBlock) implBetaBrowserToolUseBlockUnion()           {}
+func (BetaBrowserKeyToolUseBlock) implBetaBrowserToolUseBlockUnion()            {}
+func (BetaBrowserHoldKeyToolUseBlock) implBetaBrowserToolUseBlockUnion()        {}
+func (BetaBrowserWaitToolUseBlock) implBetaBrowserToolUseBlockUnion()           {}
+func (BetaBrowserJavascriptExecToolUseBlock) implBetaBrowserToolUseBlockUnion() {}
+
+// Use the following switch statement to find the correct variant
+//
+//	switch variant := BetaBrowserToolUseBlockUnion.AsAny().(type) {
+//	case anthropic.BetaBrowserNavigateToolUseBlock:
+//	case anthropic.BetaBrowserListTabsToolUseBlock:
+//	case anthropic.BetaBrowserNewTabToolUseBlock:
+//	case anthropic.BetaBrowserSwitchTabToolUseBlock:
+//	case anthropic.BetaBrowserCloseTabToolUseBlock:
+//	case anthropic.BetaBrowserReadPageToolUseBlock:
+//	case anthropic.BetaBrowserGetPageTextToolUseBlock:
+//	case anthropic.BetaBrowserReadConsoleToolUseBlock:
+//	case anthropic.BetaBrowserReadNetworkToolUseBlock:
+//	case anthropic.BetaBrowserFindToolUseBlock:
+//	case anthropic.BetaBrowserFormInputToolUseBlock:
+//	case anthropic.BetaBrowserFileUploadToolUseBlock:
+//	case anthropic.BetaBrowserScrollToToolUseBlock:
+//	case anthropic.BetaBrowserScreenshotToolUseBlock:
+//	case anthropic.BetaBrowserZoomToolUseBlock:
+//	case anthropic.BetaBrowserLeftClickToolUseBlock:
+//	case anthropic.BetaBrowserRightClickToolUseBlock:
+//	case anthropic.BetaBrowserMiddleClickToolUseBlock:
+//	case anthropic.BetaBrowserDoubleClickToolUseBlock:
+//	case anthropic.BetaBrowserTripleClickToolUseBlock:
+//	case anthropic.BetaBrowserHoverToolUseBlock:
+//	case anthropic.BetaBrowserLeftClickDragToolUseBlock:
+//	case anthropic.BetaBrowserLeftMouseDownToolUseBlock:
+//	case anthropic.BetaBrowserLeftMouseUpToolUseBlock:
+//	case anthropic.BetaBrowserMouseMoveToolUseBlock:
+//	case anthropic.BetaBrowserScrollToolUseBlock:
+//	case anthropic.BetaBrowserTypeToolUseBlock:
+//	case anthropic.BetaBrowserKeyToolUseBlock:
+//	case anthropic.BetaBrowserHoldKeyToolUseBlock:
+//	case anthropic.BetaBrowserWaitToolUseBlock:
+//	case anthropic.BetaBrowserJavascriptExecToolUseBlock:
+//	default:
+//	  fmt.Errorf("no variant present")
+//	}
+func (u BetaBrowserToolUseBlockUnion) AsAny() anyBetaBrowserToolUseBlock {
+	switch u.Name {
+	case "navigate":
+		return u.AsNavigate()
+	case "list_tabs":
+		return u.AsListTabs()
+	case "new_tab":
+		return u.AsNewTab()
+	case "switch_tab":
+		return u.AsSwitchTab()
+	case "close_tab":
+		return u.AsCloseTab()
+	case "read_page":
+		return u.AsReadPage()
+	case "get_page_text":
+		return u.AsGetPageText()
+	case "read_console":
+		return u.AsReadConsole()
+	case "read_network":
+		return u.AsReadNetwork()
+	case "find":
+		return u.AsFind()
+	case "form_input":
+		return u.AsFormInput()
+	case "file_upload":
+		return u.AsFileUpload()
+	case "scroll_to":
+		return u.AsScrollTo()
+	case "screenshot":
+		return u.AsScreenshot()
+	case "zoom":
+		return u.AsZoom()
+	case "left_click":
+		return u.AsLeftClick()
+	case "right_click":
+		return u.AsRightClick()
+	case "middle_click":
+		return u.AsMiddleClick()
+	case "double_click":
+		return u.AsDoubleClick()
+	case "triple_click":
+		return u.AsTripleClick()
+	case "hover":
+		return u.AsHover()
+	case "left_click_drag":
+		return u.AsLeftClickDrag()
+	case "left_mouse_down":
+		return u.AsLeftMouseDown()
+	case "left_mouse_up":
+		return u.AsLeftMouseUp()
+	case "mouse_move":
+		return u.AsMouseMove()
+	case "scroll":
+		return u.AsScroll()
+	case "type":
+		return u.AsType()
+	case "key":
+		return u.AsKey()
+	case "hold_key":
+		return u.AsHoldKey()
+	case "wait":
+		return u.AsWait()
+	case "javascript_exec":
+		return u.AsJavascriptExec()
+	}
+	return nil
+}
+
+func (u BetaBrowserToolUseBlockUnion) AsNavigate() (v BetaBrowserNavigateToolUseBlock) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaBrowserToolUseBlockUnion) AsListTabs() (v BetaBrowserListTabsToolUseBlock) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaBrowserToolUseBlockUnion) AsNewTab() (v BetaBrowserNewTabToolUseBlock) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaBrowserToolUseBlockUnion) AsSwitchTab() (v BetaBrowserSwitchTabToolUseBlock) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaBrowserToolUseBlockUnion) AsCloseTab() (v BetaBrowserCloseTabToolUseBlock) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaBrowserToolUseBlockUnion) AsReadPage() (v BetaBrowserReadPageToolUseBlock) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaBrowserToolUseBlockUnion) AsGetPageText() (v BetaBrowserGetPageTextToolUseBlock) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaBrowserToolUseBlockUnion) AsReadConsole() (v BetaBrowserReadConsoleToolUseBlock) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaBrowserToolUseBlockUnion) AsReadNetwork() (v BetaBrowserReadNetworkToolUseBlock) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaBrowserToolUseBlockUnion) AsFind() (v BetaBrowserFindToolUseBlock) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaBrowserToolUseBlockUnion) AsFormInput() (v BetaBrowserFormInputToolUseBlock) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaBrowserToolUseBlockUnion) AsFileUpload() (v BetaBrowserFileUploadToolUseBlock) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaBrowserToolUseBlockUnion) AsScrollTo() (v BetaBrowserScrollToToolUseBlock) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaBrowserToolUseBlockUnion) AsScreenshot() (v BetaBrowserScreenshotToolUseBlock) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaBrowserToolUseBlockUnion) AsZoom() (v BetaBrowserZoomToolUseBlock) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaBrowserToolUseBlockUnion) AsLeftClick() (v BetaBrowserLeftClickToolUseBlock) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaBrowserToolUseBlockUnion) AsRightClick() (v BetaBrowserRightClickToolUseBlock) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaBrowserToolUseBlockUnion) AsMiddleClick() (v BetaBrowserMiddleClickToolUseBlock) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaBrowserToolUseBlockUnion) AsDoubleClick() (v BetaBrowserDoubleClickToolUseBlock) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaBrowserToolUseBlockUnion) AsTripleClick() (v BetaBrowserTripleClickToolUseBlock) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaBrowserToolUseBlockUnion) AsHover() (v BetaBrowserHoverToolUseBlock) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaBrowserToolUseBlockUnion) AsLeftClickDrag() (v BetaBrowserLeftClickDragToolUseBlock) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaBrowserToolUseBlockUnion) AsLeftMouseDown() (v BetaBrowserLeftMouseDownToolUseBlock) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaBrowserToolUseBlockUnion) AsLeftMouseUp() (v BetaBrowserLeftMouseUpToolUseBlock) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaBrowserToolUseBlockUnion) AsMouseMove() (v BetaBrowserMouseMoveToolUseBlock) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaBrowserToolUseBlockUnion) AsScroll() (v BetaBrowserScrollToolUseBlock) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaBrowserToolUseBlockUnion) AsType() (v BetaBrowserTypeToolUseBlock) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaBrowserToolUseBlockUnion) AsKey() (v BetaBrowserKeyToolUseBlock) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaBrowserToolUseBlockUnion) AsHoldKey() (v BetaBrowserHoldKeyToolUseBlock) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaBrowserToolUseBlockUnion) AsWait() (v BetaBrowserWaitToolUseBlock) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaBrowserToolUseBlockUnion) AsJavascriptExec() (v BetaBrowserJavascriptExecToolUseBlock) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+// Returns the unmodified JSON received from the API
+func (u BetaBrowserToolUseBlockUnion) RawJSON() string { return u.JSON.raw }
+
+func (r *BetaBrowserToolUseBlockUnion) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// BetaBrowserToolUseBlockUnionInput is an implicit subunion of
+// [BetaBrowserToolUseBlockUnion]. BetaBrowserToolUseBlockUnionInput provides
+// convenient access to the sub-properties of the union.
+//
+// For type safety it is recommended to directly use a variant of the
+// [BetaBrowserToolUseBlockUnion].
+type BetaBrowserToolUseBlockUnionInput struct {
+	// This field is from variant [BetaBrowserNavigateInput].
+	URL   string `json:"url"`
+	TabID string `json:"tab_id"`
+	// This field is from variant [BetaBrowserReadPageInput].
+	Depth int64 `json:"depth"`
+	// This field is from variant [BetaBrowserReadPageInput].
+	Filter BetaBrowserReadPageFilter `json:"filter"`
+	// This field is from variant [BetaBrowserReadPageInput].
+	Ref string `json:"ref"`
+	// This field is from variant [BetaBrowserFindInput].
+	Query string `json:"query"`
+	// This field is a union of [BetaBrowserRefTarget], [BetaBrowserClickTargetUnion],
+	// [BetaBrowserCoordinateTarget]
+	Target BetaBrowserToolUseBlockUnionInputTarget `json:"target"`
+	// This field is from variant [BetaBrowserFormInputInput].
+	Value BetaBrowserFormInputValueUnion `json:"value"`
+	// This field is from variant [BetaBrowserFileUploadInput].
+	DocumentIDs []string `json:"document_ids"`
+	// This field is from variant [BetaBrowserFileUploadInput].
+	Paths []string `json:"paths"`
+	// This field is from variant [BetaBrowserZoomInput].
+	Region    []int64 `json:"region"`
+	Modifiers string  `json:"modifiers"`
+	// This field is from variant [BetaBrowserLeftClickDragInput].
+	From BetaBrowserCoordinateTarget `json:"from"`
+	// This field is from variant [BetaBrowserScrollInput].
+	ScrollDirection BetaBrowserScrollDirection `json:"scroll_direction"`
+	// This field is from variant [BetaBrowserScrollInput].
+	ScrollAmount int64  `json:"scroll_amount"`
+	Text         string `json:"text"`
+	// This field is from variant [BetaBrowserKeyInput].
+	Repeat   int64   `json:"repeat"`
+	Duration float64 `json:"duration"`
+	JSON     struct {
+		URL             respjson.Field
+		TabID           respjson.Field
+		Depth           respjson.Field
+		Filter          respjson.Field
+		Ref             respjson.Field
+		Query           respjson.Field
+		Target          respjson.Field
+		Value           respjson.Field
+		DocumentIDs     respjson.Field
+		Paths           respjson.Field
+		Region          respjson.Field
+		Modifiers       respjson.Field
+		From            respjson.Field
+		ScrollDirection respjson.Field
+		ScrollAmount    respjson.Field
+		Text            respjson.Field
+		Repeat          respjson.Field
+		Duration        respjson.Field
+		raw             string
+	} `json:"-"`
+}
+
+func (r *BetaBrowserToolUseBlockUnionInput) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// BetaBrowserToolUseBlockUnionInputTarget is an implicit subunion of
+// [BetaBrowserToolUseBlockUnion]. BetaBrowserToolUseBlockUnionInputTarget provides
+// convenient access to the sub-properties of the union.
+//
+// For type safety it is recommended to directly use a variant of the
+// [BetaBrowserToolUseBlockUnion].
+type BetaBrowserToolUseBlockUnionInputTarget struct {
+	// This field is from variant [BetaBrowserRefTarget],
+	// [BetaBrowserClickTargetUnion].
+	Ref  string `json:"ref"`
+	Type string `json:"type"`
+	// This field is from variant [BetaBrowserClickTargetUnion],
+	// [BetaBrowserCoordinateTarget].
+	X int64 `json:"x"`
+	// This field is from variant [BetaBrowserClickTargetUnion],
+	// [BetaBrowserCoordinateTarget].
+	Y    int64 `json:"y"`
+	JSON struct {
+		Ref  respjson.Field
+		Type respjson.Field
+		X    respjson.Field
+		Y    respjson.Field
+		raw  string
+	} `json:"-"`
+}
+
+func (r *BetaBrowserToolUseBlockUnionInputTarget) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// The browser toolset: a single `tools[]` entry (carrying no `name`) that declares
+// the browser tool family. The model is served the family's tool with any members
+// disabled via `configs` removed from its schema.
+type BetaBrowserToolset20260801 struct {
+	Type constant.BrowserToolset20260801 `json:"type" default:"browser_toolset_20260801"`
+	// Create a cache control breakpoint at this content block.
+	CacheControl BetaCacheControlEphemeral `json:"cache_control" api:"nullable"`
+	// Sparse per-member overrides, keyed by member name. Absent, null, and {} are
+	// equivalent; a member's defaults apply wherever its key is absent.
+	Configs BetaBrowserToolsetConfigs `json:"configs" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Type         respjson.Field
+		CacheControl respjson.Field
+		Configs      respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserToolset20260801) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserToolset20260801) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaBrowserToolset20260801 to a
+// BetaBrowserToolset20260801Param.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaBrowserToolset20260801Param.Overrides()
+func (r BetaBrowserToolset20260801) ToParam() BetaBrowserToolset20260801Param {
+	return param.Override[BetaBrowserToolset20260801Param](json.RawMessage(r.RawJSON()))
+}
+
+// The browser toolset: a single `tools[]` entry (carrying no `name`) that declares
+// the browser tool family. The model is served the family's tool with any members
+// disabled via `configs` removed from its schema.
+//
+// The property Type is required.
+type BetaBrowserToolset20260801Param struct {
+	// Create a cache control breakpoint at this content block.
+	CacheControl BetaCacheControlEphemeralParam `json:"cache_control,omitzero"`
+	// Sparse per-member overrides, keyed by member name. Absent, null, and {} are
+	// equivalent; a member's defaults apply wherever its key is absent.
+	Configs BetaBrowserToolsetConfigsParam `json:"configs,omitzero"`
+	// This field can be elided, and will marshal its zero value as
+	// "browser_toolset_20260801".
+	Type constant.BrowserToolset20260801 `json:"type" default:"browser_toolset_20260801"`
+	paramObj
+}
+
+func (r BetaBrowserToolset20260801Param) MarshalJSON() (data []byte, err error) {
+	type shadow BetaBrowserToolset20260801Param
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaBrowserToolset20260801Param) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Per-member configuration for `browser_toolset_20260801`: one optional field per
+// member tool, keyed by the member name — the same name the member's `tool_use`
+// blocks carry. Every member is an accepted key, and a member's defaults apply
+// wherever its key is absent. Unknown keys are rejected: the field set is this
+// toolset version's complete member set.
+type BetaBrowserToolsetConfigs struct {
+	// `close_tab`'s config overrides.
+	CloseTab BetaBrowserCloseTabConfig `json:"close_tab" api:"nullable"`
+	// `double_click`'s config overrides.
+	DoubleClick BetaBrowserDoubleClickConfig `json:"double_click" api:"nullable"`
+	// `file_upload`'s config overrides.
+	FileUpload BetaBrowserFileUploadConfig `json:"file_upload" api:"nullable"`
+	// `find`'s config overrides.
+	Find BetaBrowserFindConfig `json:"find" api:"nullable"`
+	// `form_input`'s config overrides.
+	FormInput BetaBrowserFormInputConfig `json:"form_input" api:"nullable"`
+	// `get_page_text`'s config overrides.
+	GetPageText BetaBrowserGetPageTextConfig `json:"get_page_text" api:"nullable"`
+	// `hold_key`'s config overrides.
+	HoldKey BetaBrowserHoldKeyConfig `json:"hold_key" api:"nullable"`
+	// `hover`'s config overrides.
+	Hover BetaBrowserHoverConfig `json:"hover" api:"nullable"`
+	// `javascript_exec`'s config overrides.
+	JavascriptExec BetaBrowserJavascriptExecConfig `json:"javascript_exec" api:"nullable"`
+	// `key`'s config overrides.
+	Key BetaBrowserKeyConfig `json:"key" api:"nullable"`
+	// `left_click`'s config overrides.
+	LeftClick BetaBrowserLeftClickConfig `json:"left_click" api:"nullable"`
+	// `left_click_drag`'s config overrides.
+	LeftClickDrag BetaBrowserLeftClickDragConfig `json:"left_click_drag" api:"nullable"`
+	// `left_mouse_down`'s config overrides.
+	LeftMouseDown BetaBrowserLeftMouseDownConfig `json:"left_mouse_down" api:"nullable"`
+	// `left_mouse_up`'s config overrides.
+	LeftMouseUp BetaBrowserLeftMouseUpConfig `json:"left_mouse_up" api:"nullable"`
+	// `list_tabs`'s config overrides.
+	ListTabs BetaBrowserListTabsConfig `json:"list_tabs" api:"nullable"`
+	// `middle_click`'s config overrides.
+	MiddleClick BetaBrowserMiddleClickConfig `json:"middle_click" api:"nullable"`
+	// `mouse_move`'s config overrides.
+	MouseMove BetaBrowserMouseMoveConfig `json:"mouse_move" api:"nullable"`
+	// `navigate`'s config overrides.
+	Navigate BetaBrowserNavigateConfig `json:"navigate" api:"nullable"`
+	// `new_tab`'s config overrides.
+	NewTab BetaBrowserNewTabConfig `json:"new_tab" api:"nullable"`
+	// `read_console`'s config overrides.
+	ReadConsole BetaBrowserReadConsoleConfig `json:"read_console" api:"nullable"`
+	// `read_network`'s config overrides.
+	ReadNetwork BetaBrowserReadNetworkConfig `json:"read_network" api:"nullable"`
+	// `read_page`'s config overrides.
+	ReadPage BetaBrowserReadPageConfig `json:"read_page" api:"nullable"`
+	// `right_click`'s config overrides.
+	RightClick BetaBrowserRightClickConfig `json:"right_click" api:"nullable"`
+	// `screenshot`'s config overrides.
+	Screenshot BetaBrowserScreenshotConfig `json:"screenshot" api:"nullable"`
+	// `scroll`'s config overrides.
+	Scroll BetaBrowserScrollConfig `json:"scroll" api:"nullable"`
+	// `scroll_to`'s config overrides.
+	ScrollTo BetaBrowserScrollToConfig `json:"scroll_to" api:"nullable"`
+	// `switch_tab`'s config overrides.
+	SwitchTab BetaBrowserSwitchTabConfig `json:"switch_tab" api:"nullable"`
+	// `triple_click`'s config overrides.
+	TripleClick BetaBrowserTripleClickConfig `json:"triple_click" api:"nullable"`
+	// `type`'s config overrides.
+	Type BetaBrowserTypeConfig `json:"type" api:"nullable"`
+	// `wait`'s config overrides.
+	Wait BetaBrowserWaitConfig `json:"wait" api:"nullable"`
+	// `zoom`'s config overrides.
+	Zoom BetaBrowserZoomConfig `json:"zoom" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		CloseTab       respjson.Field
+		DoubleClick    respjson.Field
+		FileUpload     respjson.Field
+		Find           respjson.Field
+		FormInput      respjson.Field
+		GetPageText    respjson.Field
+		HoldKey        respjson.Field
+		Hover          respjson.Field
+		JavascriptExec respjson.Field
+		Key            respjson.Field
+		LeftClick      respjson.Field
+		LeftClickDrag  respjson.Field
+		LeftMouseDown  respjson.Field
+		LeftMouseUp    respjson.Field
+		ListTabs       respjson.Field
+		MiddleClick    respjson.Field
+		MouseMove      respjson.Field
+		Navigate       respjson.Field
+		NewTab         respjson.Field
+		ReadConsole    respjson.Field
+		ReadNetwork    respjson.Field
+		ReadPage       respjson.Field
+		RightClick     respjson.Field
+		Screenshot     respjson.Field
+		Scroll         respjson.Field
+		ScrollTo       respjson.Field
+		SwitchTab      respjson.Field
+		TripleClick    respjson.Field
+		Type           respjson.Field
+		Wait           respjson.Field
+		Zoom           respjson.Field
+		ExtraFields    map[string]respjson.Field
+		raw            string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserToolsetConfigs) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserToolsetConfigs) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaBrowserToolsetConfigs to a
+// BetaBrowserToolsetConfigsParam.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaBrowserToolsetConfigsParam.Overrides()
+func (r BetaBrowserToolsetConfigs) ToParam() BetaBrowserToolsetConfigsParam {
+	return param.Override[BetaBrowserToolsetConfigsParam](json.RawMessage(r.RawJSON()))
+}
+
+// Per-member configuration for `browser_toolset_20260801`: one optional field per
+// member tool, keyed by the member name — the same name the member's `tool_use`
+// blocks carry. Every member is an accepted key, and a member's defaults apply
+// wherever its key is absent. Unknown keys are rejected: the field set is this
+// toolset version's complete member set.
+type BetaBrowserToolsetConfigsParam struct {
+	// `close_tab`'s config overrides.
+	CloseTab BetaBrowserCloseTabConfigParam `json:"close_tab,omitzero"`
+	// `double_click`'s config overrides.
+	DoubleClick BetaBrowserDoubleClickConfigParam `json:"double_click,omitzero"`
+	// `file_upload`'s config overrides.
+	FileUpload BetaBrowserFileUploadConfigParam `json:"file_upload,omitzero"`
+	// `find`'s config overrides.
+	Find BetaBrowserFindConfigParam `json:"find,omitzero"`
+	// `form_input`'s config overrides.
+	FormInput BetaBrowserFormInputConfigParam `json:"form_input,omitzero"`
+	// `get_page_text`'s config overrides.
+	GetPageText BetaBrowserGetPageTextConfigParam `json:"get_page_text,omitzero"`
+	// `hold_key`'s config overrides.
+	HoldKey BetaBrowserHoldKeyConfigParam `json:"hold_key,omitzero"`
+	// `hover`'s config overrides.
+	Hover BetaBrowserHoverConfigParam `json:"hover,omitzero"`
+	// `javascript_exec`'s config overrides.
+	JavascriptExec BetaBrowserJavascriptExecConfigParam `json:"javascript_exec,omitzero"`
+	// `key`'s config overrides.
+	Key BetaBrowserKeyConfigParam `json:"key,omitzero"`
+	// `left_click`'s config overrides.
+	LeftClick BetaBrowserLeftClickConfigParam `json:"left_click,omitzero"`
+	// `left_click_drag`'s config overrides.
+	LeftClickDrag BetaBrowserLeftClickDragConfigParam `json:"left_click_drag,omitzero"`
+	// `left_mouse_down`'s config overrides.
+	LeftMouseDown BetaBrowserLeftMouseDownConfigParam `json:"left_mouse_down,omitzero"`
+	// `left_mouse_up`'s config overrides.
+	LeftMouseUp BetaBrowserLeftMouseUpConfigParam `json:"left_mouse_up,omitzero"`
+	// `list_tabs`'s config overrides.
+	ListTabs BetaBrowserListTabsConfigParam `json:"list_tabs,omitzero"`
+	// `middle_click`'s config overrides.
+	MiddleClick BetaBrowserMiddleClickConfigParam `json:"middle_click,omitzero"`
+	// `mouse_move`'s config overrides.
+	MouseMove BetaBrowserMouseMoveConfigParam `json:"mouse_move,omitzero"`
+	// `navigate`'s config overrides.
+	Navigate BetaBrowserNavigateConfigParam `json:"navigate,omitzero"`
+	// `new_tab`'s config overrides.
+	NewTab BetaBrowserNewTabConfigParam `json:"new_tab,omitzero"`
+	// `read_console`'s config overrides.
+	ReadConsole BetaBrowserReadConsoleConfigParam `json:"read_console,omitzero"`
+	// `read_network`'s config overrides.
+	ReadNetwork BetaBrowserReadNetworkConfigParam `json:"read_network,omitzero"`
+	// `read_page`'s config overrides.
+	ReadPage BetaBrowserReadPageConfigParam `json:"read_page,omitzero"`
+	// `right_click`'s config overrides.
+	RightClick BetaBrowserRightClickConfigParam `json:"right_click,omitzero"`
+	// `screenshot`'s config overrides.
+	Screenshot BetaBrowserScreenshotConfigParam `json:"screenshot,omitzero"`
+	// `scroll`'s config overrides.
+	Scroll BetaBrowserScrollConfigParam `json:"scroll,omitzero"`
+	// `scroll_to`'s config overrides.
+	ScrollTo BetaBrowserScrollToConfigParam `json:"scroll_to,omitzero"`
+	// `switch_tab`'s config overrides.
+	SwitchTab BetaBrowserSwitchTabConfigParam `json:"switch_tab,omitzero"`
+	// `triple_click`'s config overrides.
+	TripleClick BetaBrowserTripleClickConfigParam `json:"triple_click,omitzero"`
+	// `type`'s config overrides.
+	Type BetaBrowserTypeConfigParam `json:"type,omitzero"`
+	// `wait`'s config overrides.
+	Wait BetaBrowserWaitConfigParam `json:"wait,omitzero"`
+	// `zoom`'s config overrides.
+	Zoom BetaBrowserZoomConfigParam `json:"zoom,omitzero"`
+	paramObj
+}
+
+func (r BetaBrowserToolsetConfigsParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaBrowserToolsetConfigsParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaBrowserToolsetConfigsParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// `triple_click`'s config overrides.
+type BetaBrowserTripleClickConfig struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading bool `json:"defer_loading" api:"nullable"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled bool `json:"enabled" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserTripleClickConfig) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserTripleClickConfig) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaBrowserTripleClickConfig to a
+// BetaBrowserTripleClickConfigParam.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaBrowserTripleClickConfigParam.Overrides()
+func (r BetaBrowserTripleClickConfig) ToParam() BetaBrowserTripleClickConfigParam {
+	return param.Override[BetaBrowserTripleClickConfigParam](json.RawMessage(r.RawJSON()))
+}
+
+// `triple_click`'s config overrides.
+type BetaBrowserTripleClickConfigParam struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled param.Opt[bool] `json:"enabled,omitzero"`
+	paramObj
+}
+
+func (r BetaBrowserTripleClickConfigParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaBrowserTripleClickConfigParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaBrowserTripleClickConfigParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Triple left-click at a viewport coordinate or on an element by reference
+// (typically selects a line or paragraph).
+type BetaBrowserTripleClickInput struct {
+	// Where to act: either a viewport coordinate or an element reference.
+	Target BetaBrowserClickTargetUnion `json:"target" api:"required"`
+	// Optional modifier key chord to hold for the duration of this action (e.g.
+	// "shift", "ctrl+shift", "cmd+alt").
+	Modifiers string `json:"modifiers" api:"nullable"`
+	// Tab to act on. Defaults to the active tab when omitted.
+	TabID string `json:"tab_id" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Target      respjson.Field
+		Modifiers   respjson.Field
+		TabID       respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserTripleClickInput) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserTripleClickInput) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaBrowserTripleClickToolUseBlock struct {
+	ID string `json:"id" api:"required"`
+	// Triple left-click at a viewport coordinate or on an element by reference
+	// (typically selects a line or paragraph).
+	Input       BetaBrowserTripleClickInput `json:"input" api:"required"`
+	Name        constant.TripleClick        `json:"name" default:"triple_click"`
+	ToolsetName constant.Browser            `json:"toolset_name" default:"browser"`
+	Type        constant.ToolUse            `json:"type" default:"tool_use"`
+	// Which party invoked the tool call: the model directly, or a server tool on its
+	// behalf.
+	Caller BetaToolUseCallerUnion `json:"caller"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID          respjson.Field
+		Input       respjson.Field
+		Name        respjson.Field
+		ToolsetName respjson.Field
+		Type        respjson.Field
+		Caller      respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserTripleClickToolUseBlock) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserTripleClickToolUseBlock) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// `type`'s config overrides.
+type BetaBrowserTypeConfig struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading bool `json:"defer_loading" api:"nullable"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled bool `json:"enabled" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserTypeConfig) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserTypeConfig) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaBrowserTypeConfig to a BetaBrowserTypeConfigParam.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaBrowserTypeConfigParam.Overrides()
+func (r BetaBrowserTypeConfig) ToParam() BetaBrowserTypeConfigParam {
+	return param.Override[BetaBrowserTypeConfigParam](json.RawMessage(r.RawJSON()))
+}
+
+// `type`'s config overrides.
+type BetaBrowserTypeConfigParam struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled param.Opt[bool] `json:"enabled,omitzero"`
+	paramObj
+}
+
+func (r BetaBrowserTypeConfigParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaBrowserTypeConfigParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaBrowserTypeConfigParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Type a literal string at the current focus.
+type BetaBrowserTypeInput struct {
+	// The text to type.
+	Text string `json:"text" api:"required"`
+	// Tab to act on. Defaults to the active tab when omitted.
+	TabID string `json:"tab_id" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Text        respjson.Field
+		TabID       respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserTypeInput) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserTypeInput) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaBrowserTypeToolUseBlock struct {
+	ID string `json:"id" api:"required"`
+	// Type a literal string at the current focus.
+	Input       BetaBrowserTypeInput `json:"input" api:"required"`
+	Name        constant.Type        `json:"name" default:"type"`
+	ToolsetName constant.Browser     `json:"toolset_name" default:"browser"`
+	Type        constant.ToolUse     `json:"type" default:"tool_use"`
+	// Which party invoked the tool call: the model directly, or a server tool on its
+	// behalf.
+	Caller BetaToolUseCallerUnion `json:"caller"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID          respjson.Field
+		Input       respjson.Field
+		Name        respjson.Field
+		ToolsetName respjson.Field
+		Type        respjson.Field
+		Caller      respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserTypeToolUseBlock) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserTypeToolUseBlock) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// `wait`'s config overrides.
+type BetaBrowserWaitConfig struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading bool `json:"defer_loading" api:"nullable"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled bool `json:"enabled" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserWaitConfig) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserWaitConfig) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaBrowserWaitConfig to a BetaBrowserWaitConfigParam.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaBrowserWaitConfigParam.Overrides()
+func (r BetaBrowserWaitConfig) ToParam() BetaBrowserWaitConfigParam {
+	return param.Override[BetaBrowserWaitConfigParam](json.RawMessage(r.RawJSON()))
+}
+
+// `wait`'s config overrides.
+type BetaBrowserWaitConfigParam struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled param.Opt[bool] `json:"enabled,omitzero"`
+	paramObj
+}
+
+func (r BetaBrowserWaitConfigParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaBrowserWaitConfigParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaBrowserWaitConfigParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Pause for the given duration.
+type BetaBrowserWaitInput struct {
+	// Seconds to wait (maximum 30).
+	Duration float64 `json:"duration" api:"required"`
+	// Tab to act on. Defaults to the active tab when omitted.
+	TabID string `json:"tab_id" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Duration    respjson.Field
+		TabID       respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserWaitInput) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserWaitInput) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaBrowserWaitToolUseBlock struct {
+	ID string `json:"id" api:"required"`
+	// Pause for the given duration.
+	Input       BetaBrowserWaitInput `json:"input" api:"required"`
+	Name        constant.Wait        `json:"name" default:"wait"`
+	ToolsetName constant.Browser     `json:"toolset_name" default:"browser"`
+	Type        constant.ToolUse     `json:"type" default:"tool_use"`
+	// Which party invoked the tool call: the model directly, or a server tool on its
+	// behalf.
+	Caller BetaToolUseCallerUnion `json:"caller"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID          respjson.Field
+		Input       respjson.Field
+		Name        respjson.Field
+		ToolsetName respjson.Field
+		Type        respjson.Field
+		Caller      respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserWaitToolUseBlock) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserWaitToolUseBlock) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// `zoom`'s config overrides.
+type BetaBrowserZoomConfig struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading bool `json:"defer_loading" api:"nullable"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled bool `json:"enabled" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserZoomConfig) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserZoomConfig) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaBrowserZoomConfig to a BetaBrowserZoomConfigParam.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaBrowserZoomConfigParam.Overrides()
+func (r BetaBrowserZoomConfig) ToParam() BetaBrowserZoomConfigParam {
+	return param.Override[BetaBrowserZoomConfigParam](json.RawMessage(r.RawJSON()))
+}
+
+// `zoom`'s config overrides.
+type BetaBrowserZoomConfigParam struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled param.Opt[bool] `json:"enabled,omitzero"`
+	paramObj
+}
+
+func (r BetaBrowserZoomConfigParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaBrowserZoomConfigParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaBrowserZoomConfigParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Return a cropped screenshot of the given viewport region, scaled up for closer
+// inspection — useful for small icons, buttons, or text. Coordinates are in the
+// same viewport-pixel space as a full screenshot.
+type BetaBrowserZoomInput struct {
+	// [x0, y0, x1, y1] in viewport pixels.
+	Region []int64 `json:"region" api:"required"`
+	// Tab to act on. Defaults to the active tab when omitted.
+	TabID string `json:"tab_id" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Region      respjson.Field
+		TabID       respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserZoomInput) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserZoomInput) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaBrowserZoomToolUseBlock struct {
+	ID string `json:"id" api:"required"`
+	// Return a cropped screenshot of the given viewport region, scaled up for closer
+	// inspection — useful for small icons, buttons, or text. Coordinates are in the
+	// same viewport-pixel space as a full screenshot.
+	Input       BetaBrowserZoomInput `json:"input" api:"required"`
+	Name        constant.Zoom        `json:"name" default:"zoom"`
+	ToolsetName constant.Browser     `json:"toolset_name" default:"browser"`
+	Type        constant.ToolUse     `json:"type" default:"tool_use"`
+	// Which party invoked the tool call: the model directly, or a server tool on its
+	// behalf.
+	Caller BetaToolUseCallerUnion `json:"caller"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID          respjson.Field
+		Input       respjson.Field
+		Name        respjson.Field
+		ToolsetName respjson.Field
+		Type        respjson.Field
+		Caller      respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaBrowserZoomToolUseBlock) RawJSON() string { return r.JSON.raw }
+func (r *BetaBrowserZoomToolUseBlock) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaCacheControlEphemeral struct {
+	Type constant.Ephemeral `json:"type" default:"ephemeral"`
+	// The time-to-live for the cache control breakpoint.
+	//
+	// This may be one the following values:
+	//
+	// - `5m`: 5 minutes
+	// - `1h`: 1 hour
+	//
+	// Defaults to `5m`. See
+	// [prompt caching pricing](https://platform.claude.com/docs/en/build-with-claude/prompt-caching)
+	// for details.
+	//
+	// Any of "5m", "1h".
+	TTL BetaCacheControlEphemeralTTL `json:"ttl"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Type        respjson.Field
+		TTL         respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaCacheControlEphemeral) RawJSON() string { return r.JSON.raw }
+func (r *BetaCacheControlEphemeral) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaCacheControlEphemeral to a
+// BetaCacheControlEphemeralParam.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaCacheControlEphemeralParam.Overrides()
+func (r BetaCacheControlEphemeral) ToParam() BetaCacheControlEphemeralParam {
+	return param.Override[BetaCacheControlEphemeralParam](json.RawMessage(r.RawJSON()))
+}
+
+// The time-to-live for the cache control breakpoint.
+//
+// This may be one the following values:
+//
+// - `5m`: 5 minutes
+// - `1h`: 1 hour
+//
+// Defaults to `5m`. See
+// [prompt caching pricing](https://platform.claude.com/docs/en/build-with-claude/prompt-caching)
+// for details.
+type BetaCacheControlEphemeralTTL string
+
+const (
+	BetaCacheControlEphemeralTTLTTL5m BetaCacheControlEphemeralTTL = "5m"
+	BetaCacheControlEphemeralTTLTTL1h BetaCacheControlEphemeralTTL = "1h"
+)
+
 func NewBetaCacheControlEphemeralParam() BetaCacheControlEphemeralParam {
 	return BetaCacheControlEphemeralParam{
 		Type: "ephemeral",
@@ -767,11 +5592,13 @@ type BetaCacheControlEphemeralParam struct {
 	// - `5m`: 5 minutes
 	// - `1h`: 1 hour
 	//
-	// Defaults to `5m`.
+	// Defaults to `5m`. See
+	// [prompt caching pricing](https://platform.claude.com/docs/en/build-with-claude/prompt-caching)
+	// for details.
 	//
 	// Any of "5m", "1h".
 	TTL  BetaCacheControlEphemeralTTL `json:"ttl,omitzero"`
-	Type constant.Ephemeral           `json:"type,required"`
+	Type constant.Ephemeral           `json:"type" default:"ephemeral"`
 	paramObj
 }
 
@@ -783,26 +5610,11 @@ func (r *BetaCacheControlEphemeralParam) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
-// The time-to-live for the cache control breakpoint.
-//
-// This may be one the following values:
-//
-// - `5m`: 5 minutes
-// - `1h`: 1 hour
-//
-// Defaults to `5m`.
-type BetaCacheControlEphemeralTTL string
-
-const (
-	BetaCacheControlEphemeralTTLTTL5m BetaCacheControlEphemeralTTL = "5m"
-	BetaCacheControlEphemeralTTLTTL1h BetaCacheControlEphemeralTTL = "1h"
-)
-
 type BetaCacheCreation struct {
 	// The number of input tokens used to create the 1 hour cache entry.
-	Ephemeral1hInputTokens int64 `json:"ephemeral_1h_input_tokens,required"`
+	Ephemeral1hInputTokens int64 `json:"ephemeral_1h_input_tokens" api:"required"`
 	// The number of input tokens used to create the 5 minute cache entry.
-	Ephemeral5mInputTokens int64 `json:"ephemeral_5m_input_tokens,required"`
+	Ephemeral5mInputTokens int64 `json:"ephemeral_5m_input_tokens" api:"required"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		Ephemeral1hInputTokens respjson.Field
@@ -818,14 +5630,227 @@ func (r *BetaCacheCreation) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
+type BetaCacheMissMessagesChanged struct {
+	// Approximate number of input tokens that would have been read from cache had the
+	// prefix matched the previous request.
+	CacheMissedInputTokens int64                    `json:"cache_missed_input_tokens" api:"required"`
+	Type                   constant.MessagesChanged `json:"type" default:"messages_changed"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		CacheMissedInputTokens respjson.Field
+		Type                   respjson.Field
+		ExtraFields            map[string]respjson.Field
+		raw                    string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaCacheMissMessagesChanged) RawJSON() string { return r.JSON.raw }
+func (r *BetaCacheMissMessagesChanged) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaCacheMissModelChanged struct {
+	// Approximate number of input tokens that would have been read from cache had the
+	// prefix matched the previous request.
+	CacheMissedInputTokens int64                 `json:"cache_missed_input_tokens" api:"required"`
+	Type                   constant.ModelChanged `json:"type" default:"model_changed"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		CacheMissedInputTokens respjson.Field
+		Type                   respjson.Field
+		ExtraFields            map[string]respjson.Field
+		raw                    string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaCacheMissModelChanged) RawJSON() string { return r.JSON.raw }
+func (r *BetaCacheMissModelChanged) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaCacheMissPreviousMessageNotFound struct {
+	Type constant.PreviousMessageNotFound `json:"type" default:"previous_message_not_found"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Type        respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaCacheMissPreviousMessageNotFound) RawJSON() string { return r.JSON.raw }
+func (r *BetaCacheMissPreviousMessageNotFound) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// BetaCacheMissReasonUnion contains all possible properties and values from
+// [BetaCacheMissModelChanged], [BetaCacheMissSystemChanged],
+// [BetaCacheMissToolsChanged], [BetaCacheMissMessagesChanged],
+// [BetaCacheMissPreviousMessageNotFound], [BetaCacheMissUnavailable].
+//
+// Use the [BetaCacheMissReasonUnion.AsAny] method to switch on the variant.
+//
+// Use the methods beginning with 'As' to cast the union to one of its variants.
+type BetaCacheMissReasonUnion struct {
+	CacheMissedInputTokens int64 `json:"cache_missed_input_tokens"`
+	// Any of "model_changed", "system_changed", "tools_changed", "messages_changed",
+	// "previous_message_not_found", "unavailable".
+	Type string `json:"type"`
+	JSON struct {
+		CacheMissedInputTokens respjson.Field
+		Type                   respjson.Field
+		raw                    string
+	} `json:"-"`
+}
+
+// anyBetaCacheMissReason is implemented by each variant of
+// [BetaCacheMissReasonUnion] to add type safety for the return type of
+// [BetaCacheMissReasonUnion.AsAny]
+type anyBetaCacheMissReason interface {
+	implBetaCacheMissReasonUnion()
+}
+
+func (BetaCacheMissModelChanged) implBetaCacheMissReasonUnion()            {}
+func (BetaCacheMissSystemChanged) implBetaCacheMissReasonUnion()           {}
+func (BetaCacheMissToolsChanged) implBetaCacheMissReasonUnion()            {}
+func (BetaCacheMissMessagesChanged) implBetaCacheMissReasonUnion()         {}
+func (BetaCacheMissPreviousMessageNotFound) implBetaCacheMissReasonUnion() {}
+func (BetaCacheMissUnavailable) implBetaCacheMissReasonUnion()             {}
+
+// Use the following switch statement to find the correct variant
+//
+//	switch variant := BetaCacheMissReasonUnion.AsAny().(type) {
+//	case anthropic.BetaCacheMissModelChanged:
+//	case anthropic.BetaCacheMissSystemChanged:
+//	case anthropic.BetaCacheMissToolsChanged:
+//	case anthropic.BetaCacheMissMessagesChanged:
+//	case anthropic.BetaCacheMissPreviousMessageNotFound:
+//	case anthropic.BetaCacheMissUnavailable:
+//	default:
+//	  fmt.Errorf("no variant present")
+//	}
+func (u BetaCacheMissReasonUnion) AsAny() anyBetaCacheMissReason {
+	switch u.Type {
+	case "model_changed":
+		return u.AsModelChanged()
+	case "system_changed":
+		return u.AsSystemChanged()
+	case "tools_changed":
+		return u.AsToolsChanged()
+	case "messages_changed":
+		return u.AsMessagesChanged()
+	case "previous_message_not_found":
+		return u.AsPreviousMessageNotFound()
+	case "unavailable":
+		return u.AsUnavailable()
+	}
+	return nil
+}
+
+func (u BetaCacheMissReasonUnion) AsModelChanged() (v BetaCacheMissModelChanged) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaCacheMissReasonUnion) AsSystemChanged() (v BetaCacheMissSystemChanged) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaCacheMissReasonUnion) AsToolsChanged() (v BetaCacheMissToolsChanged) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaCacheMissReasonUnion) AsMessagesChanged() (v BetaCacheMissMessagesChanged) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaCacheMissReasonUnion) AsPreviousMessageNotFound() (v BetaCacheMissPreviousMessageNotFound) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaCacheMissReasonUnion) AsUnavailable() (v BetaCacheMissUnavailable) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+// Returns the unmodified JSON received from the API
+func (u BetaCacheMissReasonUnion) RawJSON() string { return u.JSON.raw }
+
+func (r *BetaCacheMissReasonUnion) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaCacheMissSystemChanged struct {
+	// Approximate number of input tokens that would have been read from cache had the
+	// prefix matched the previous request.
+	CacheMissedInputTokens int64                  `json:"cache_missed_input_tokens" api:"required"`
+	Type                   constant.SystemChanged `json:"type" default:"system_changed"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		CacheMissedInputTokens respjson.Field
+		Type                   respjson.Field
+		ExtraFields            map[string]respjson.Field
+		raw                    string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaCacheMissSystemChanged) RawJSON() string { return r.JSON.raw }
+func (r *BetaCacheMissSystemChanged) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaCacheMissToolsChanged struct {
+	// Approximate number of input tokens that would have been read from cache had the
+	// prefix matched the previous request.
+	CacheMissedInputTokens int64                 `json:"cache_missed_input_tokens" api:"required"`
+	Type                   constant.ToolsChanged `json:"type" default:"tools_changed"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		CacheMissedInputTokens respjson.Field
+		Type                   respjson.Field
+		ExtraFields            map[string]respjson.Field
+		raw                    string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaCacheMissToolsChanged) RawJSON() string { return r.JSON.raw }
+func (r *BetaCacheMissToolsChanged) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaCacheMissUnavailable struct {
+	Type constant.Unavailable `json:"type" default:"unavailable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Type        respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaCacheMissUnavailable) RawJSON() string { return r.JSON.raw }
+func (r *BetaCacheMissUnavailable) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
 type BetaCitationCharLocation struct {
-	CitedText      string                `json:"cited_text,required"`
-	DocumentIndex  int64                 `json:"document_index,required"`
-	DocumentTitle  string                `json:"document_title,required"`
-	EndCharIndex   int64                 `json:"end_char_index,required"`
-	FileID         string                `json:"file_id,required"`
-	StartCharIndex int64                 `json:"start_char_index,required"`
-	Type           constant.CharLocation `json:"type,required"`
+	CitedText      string                `json:"cited_text" api:"required"`
+	DocumentIndex  int64                 `json:"document_index" api:"required"`
+	DocumentTitle  string                `json:"document_title" api:"required"`
+	EndCharIndex   int64                 `json:"end_char_index" api:"required"`
+	FileID         string                `json:"file_id" api:"required"`
+	StartCharIndex int64                 `json:"start_char_index" api:"required"`
+	Type           constant.CharLocation `json:"type" default:"char_location"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		CitedText      respjson.Field
@@ -849,13 +5874,13 @@ func (r *BetaCitationCharLocation) UnmarshalJSON(data []byte) error {
 // The properties CitedText, DocumentIndex, DocumentTitle, EndCharIndex,
 // StartCharIndex, Type are required.
 type BetaCitationCharLocationParam struct {
-	DocumentTitle  param.Opt[string] `json:"document_title,omitzero,required"`
-	CitedText      string            `json:"cited_text,required"`
-	DocumentIndex  int64             `json:"document_index,required"`
-	EndCharIndex   int64             `json:"end_char_index,required"`
-	StartCharIndex int64             `json:"start_char_index,required"`
+	DocumentTitle  param.Opt[string] `json:"document_title,omitzero" api:"required"`
+	CitedText      string            `json:"cited_text" api:"required"`
+	DocumentIndex  int64             `json:"document_index" api:"required"`
+	EndCharIndex   int64             `json:"end_char_index" api:"required"`
+	StartCharIndex int64             `json:"start_char_index" api:"required"`
 	// This field can be elided, and will marshal its zero value as "char_location".
-	Type constant.CharLocation `json:"type,required"`
+	Type constant.CharLocation `json:"type" default:"char_location"`
 	paramObj
 }
 
@@ -868,7 +5893,7 @@ func (r *BetaCitationCharLocationParam) UnmarshalJSON(data []byte) error {
 }
 
 type BetaCitationConfig struct {
-	Enabled bool `json:"enabled,required"`
+	Enabled bool `json:"enabled" api:"required"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		Enabled     respjson.Field
@@ -884,13 +5909,25 @@ func (r *BetaCitationConfig) UnmarshalJSON(data []byte) error {
 }
 
 type BetaCitationContentBlockLocation struct {
-	CitedText       string                        `json:"cited_text,required"`
-	DocumentIndex   int64                         `json:"document_index,required"`
-	DocumentTitle   string                        `json:"document_title,required"`
-	EndBlockIndex   int64                         `json:"end_block_index,required"`
-	FileID          string                        `json:"file_id,required"`
-	StartBlockIndex int64                         `json:"start_block_index,required"`
-	Type            constant.ContentBlockLocation `json:"type,required"`
+	// The full text of the cited block range, concatenated.
+	//
+	// Always equals the contents of `content[start_block_index:end_block_index]`
+	// joined together. The text block is the minimal citable unit; this field is never
+	// a substring of a single block. Not counted toward output tokens, and not counted
+	// toward input tokens when sent back in subsequent turns.
+	CitedText     string `json:"cited_text" api:"required"`
+	DocumentIndex int64  `json:"document_index" api:"required"`
+	DocumentTitle string `json:"document_title" api:"required"`
+	// Exclusive 0-based end index of the cited block range in the source's `content`
+	// array.
+	//
+	// Always greater than `start_block_index`; a single-block citation has
+	// `end_block_index = start_block_index + 1`.
+	EndBlockIndex int64  `json:"end_block_index" api:"required"`
+	FileID        string `json:"file_id" api:"required"`
+	// 0-based index of the first cited block in the source's `content` array.
+	StartBlockIndex int64                         `json:"start_block_index" api:"required"`
+	Type            constant.ContentBlockLocation `json:"type" default:"content_block_location"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		CitedText       respjson.Field
@@ -914,14 +5951,26 @@ func (r *BetaCitationContentBlockLocation) UnmarshalJSON(data []byte) error {
 // The properties CitedText, DocumentIndex, DocumentTitle, EndBlockIndex,
 // StartBlockIndex, Type are required.
 type BetaCitationContentBlockLocationParam struct {
-	DocumentTitle   param.Opt[string] `json:"document_title,omitzero,required"`
-	CitedText       string            `json:"cited_text,required"`
-	DocumentIndex   int64             `json:"document_index,required"`
-	EndBlockIndex   int64             `json:"end_block_index,required"`
-	StartBlockIndex int64             `json:"start_block_index,required"`
+	DocumentTitle param.Opt[string] `json:"document_title,omitzero" api:"required"`
+	// The full text of the cited block range, concatenated.
+	//
+	// Always equals the contents of `content[start_block_index:end_block_index]`
+	// joined together. The text block is the minimal citable unit; this field is never
+	// a substring of a single block. Not counted toward output tokens, and not counted
+	// toward input tokens when sent back in subsequent turns.
+	CitedText     string `json:"cited_text" api:"required"`
+	DocumentIndex int64  `json:"document_index" api:"required"`
+	// Exclusive 0-based end index of the cited block range in the source's `content`
+	// array.
+	//
+	// Always greater than `start_block_index`; a single-block citation has
+	// `end_block_index = start_block_index + 1`.
+	EndBlockIndex int64 `json:"end_block_index" api:"required"`
+	// 0-based index of the first cited block in the source's `content` array.
+	StartBlockIndex int64 `json:"start_block_index" api:"required"`
 	// This field can be elided, and will marshal its zero value as
 	// "content_block_location".
-	Type constant.ContentBlockLocation `json:"type,required"`
+	Type constant.ContentBlockLocation `json:"type" default:"content_block_location"`
 	paramObj
 }
 
@@ -934,13 +5983,13 @@ func (r *BetaCitationContentBlockLocationParam) UnmarshalJSON(data []byte) error
 }
 
 type BetaCitationPageLocation struct {
-	CitedText       string                `json:"cited_text,required"`
-	DocumentIndex   int64                 `json:"document_index,required"`
-	DocumentTitle   string                `json:"document_title,required"`
-	EndPageNumber   int64                 `json:"end_page_number,required"`
-	FileID          string                `json:"file_id,required"`
-	StartPageNumber int64                 `json:"start_page_number,required"`
-	Type            constant.PageLocation `json:"type,required"`
+	CitedText       string                `json:"cited_text" api:"required"`
+	DocumentIndex   int64                 `json:"document_index" api:"required"`
+	DocumentTitle   string                `json:"document_title" api:"required"`
+	EndPageNumber   int64                 `json:"end_page_number" api:"required"`
+	FileID          string                `json:"file_id" api:"required"`
+	StartPageNumber int64                 `json:"start_page_number" api:"required"`
+	Type            constant.PageLocation `json:"type" default:"page_location"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		CitedText       respjson.Field
@@ -964,13 +6013,13 @@ func (r *BetaCitationPageLocation) UnmarshalJSON(data []byte) error {
 // The properties CitedText, DocumentIndex, DocumentTitle, EndPageNumber,
 // StartPageNumber, Type are required.
 type BetaCitationPageLocationParam struct {
-	DocumentTitle   param.Opt[string] `json:"document_title,omitzero,required"`
-	CitedText       string            `json:"cited_text,required"`
-	DocumentIndex   int64             `json:"document_index,required"`
-	EndPageNumber   int64             `json:"end_page_number,required"`
-	StartPageNumber int64             `json:"start_page_number,required"`
+	DocumentTitle   param.Opt[string] `json:"document_title,omitzero" api:"required"`
+	CitedText       string            `json:"cited_text" api:"required"`
+	DocumentIndex   int64             `json:"document_index" api:"required"`
+	EndPageNumber   int64             `json:"end_page_number" api:"required"`
+	StartPageNumber int64             `json:"start_page_number" api:"required"`
 	// This field can be elided, and will marshal its zero value as "page_location".
-	Type constant.PageLocation `json:"type,required"`
+	Type constant.PageLocation `json:"type" default:"page_location"`
 	paramObj
 }
 
@@ -983,13 +6032,31 @@ func (r *BetaCitationPageLocationParam) UnmarshalJSON(data []byte) error {
 }
 
 type BetaCitationSearchResultLocation struct {
-	CitedText         string                        `json:"cited_text,required"`
-	EndBlockIndex     int64                         `json:"end_block_index,required"`
-	SearchResultIndex int64                         `json:"search_result_index,required"`
-	Source            string                        `json:"source,required"`
-	StartBlockIndex   int64                         `json:"start_block_index,required"`
-	Title             string                        `json:"title,required"`
-	Type              constant.SearchResultLocation `json:"type,required"`
+	// The full text of the cited block range, concatenated.
+	//
+	// Always equals the contents of `content[start_block_index:end_block_index]`
+	// joined together. The text block is the minimal citable unit; this field is never
+	// a substring of a single block. Not counted toward output tokens, and not counted
+	// toward input tokens when sent back in subsequent turns.
+	CitedText string `json:"cited_text" api:"required"`
+	// Exclusive 0-based end index of the cited block range in the source's `content`
+	// array.
+	//
+	// Always greater than `start_block_index`; a single-block citation has
+	// `end_block_index = start_block_index + 1`.
+	EndBlockIndex int64 `json:"end_block_index" api:"required"`
+	// 0-based index of the cited search result among all `search_result` content
+	// blocks in the request, in the order they appear across messages and tool
+	// results.
+	//
+	// Counted separately from `document_index`; server-side web search results are not
+	// included in this count.
+	SearchResultIndex int64  `json:"search_result_index" api:"required"`
+	Source            string `json:"source" api:"required"`
+	// 0-based index of the first cited block in the source's `content` array.
+	StartBlockIndex int64                         `json:"start_block_index" api:"required"`
+	Title           string                        `json:"title" api:"required"`
+	Type            constant.SearchResultLocation `json:"type" default:"search_result_location"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		CitedText         respjson.Field
@@ -1013,15 +6080,33 @@ func (r *BetaCitationSearchResultLocation) UnmarshalJSON(data []byte) error {
 // The properties CitedText, EndBlockIndex, SearchResultIndex, Source,
 // StartBlockIndex, Title, Type are required.
 type BetaCitationSearchResultLocationParam struct {
-	Title             param.Opt[string] `json:"title,omitzero,required"`
-	CitedText         string            `json:"cited_text,required"`
-	EndBlockIndex     int64             `json:"end_block_index,required"`
-	SearchResultIndex int64             `json:"search_result_index,required"`
-	Source            string            `json:"source,required"`
-	StartBlockIndex   int64             `json:"start_block_index,required"`
+	Title param.Opt[string] `json:"title,omitzero" api:"required"`
+	// The full text of the cited block range, concatenated.
+	//
+	// Always equals the contents of `content[start_block_index:end_block_index]`
+	// joined together. The text block is the minimal citable unit; this field is never
+	// a substring of a single block. Not counted toward output tokens, and not counted
+	// toward input tokens when sent back in subsequent turns.
+	CitedText string `json:"cited_text" api:"required"`
+	// Exclusive 0-based end index of the cited block range in the source's `content`
+	// array.
+	//
+	// Always greater than `start_block_index`; a single-block citation has
+	// `end_block_index = start_block_index + 1`.
+	EndBlockIndex int64 `json:"end_block_index" api:"required"`
+	// 0-based index of the cited search result among all `search_result` content
+	// blocks in the request, in the order they appear across messages and tool
+	// results.
+	//
+	// Counted separately from `document_index`; server-side web search results are not
+	// included in this count.
+	SearchResultIndex int64  `json:"search_result_index" api:"required"`
+	Source            string `json:"source" api:"required"`
+	// 0-based index of the first cited block in the source's `content` array.
+	StartBlockIndex int64 `json:"start_block_index" api:"required"`
 	// This field can be elided, and will marshal its zero value as
 	// "search_result_location".
-	Type constant.SearchResultLocation `json:"type,required"`
+	Type constant.SearchResultLocation `json:"type" default:"search_result_location"`
 	paramObj
 }
 
@@ -1035,13 +6120,13 @@ func (r *BetaCitationSearchResultLocationParam) UnmarshalJSON(data []byte) error
 
 // The properties CitedText, EncryptedIndex, Title, Type, URL are required.
 type BetaCitationWebSearchResultLocationParam struct {
-	Title          param.Opt[string] `json:"title,omitzero,required"`
-	CitedText      string            `json:"cited_text,required"`
-	EncryptedIndex string            `json:"encrypted_index,required"`
-	URL            string            `json:"url,required"`
+	Title          param.Opt[string] `json:"title,omitzero" api:"required"`
+	CitedText      string            `json:"cited_text" api:"required"`
+	EncryptedIndex string            `json:"encrypted_index" api:"required"`
+	URL            string            `json:"url" api:"required"`
 	// This field can be elided, and will marshal its zero value as
 	// "web_search_result_location".
-	Type constant.WebSearchResultLocation `json:"type,required"`
+	Type constant.WebSearchResultLocation `json:"type" default:"web_search_result_location"`
 	paramObj
 }
 
@@ -1051,6 +6136,32 @@ func (r BetaCitationWebSearchResultLocationParam) MarshalJSON() (data []byte, er
 }
 func (r *BetaCitationWebSearchResultLocationParam) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaCitationsConfigParamResp struct {
+	Enabled bool `json:"enabled"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Enabled     respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaCitationsConfigParamResp) RawJSON() string { return r.JSON.raw }
+func (r *BetaCitationsConfigParamResp) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaCitationsConfigParamResp to a
+// BetaCitationsConfigParam.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaCitationsConfigParam.Overrides()
+func (r BetaCitationsConfigParamResp) ToParam() BetaCitationsConfigParam {
+	return param.Override[BetaCitationsConfigParam](json.RawMessage(r.RawJSON()))
 }
 
 type BetaCitationsConfigParam struct {
@@ -1067,8 +6178,8 @@ func (r *BetaCitationsConfigParam) UnmarshalJSON(data []byte) error {
 }
 
 type BetaCitationsDelta struct {
-	Citation BetaCitationsDeltaCitationUnion `json:"citation,required"`
-	Type     constant.CitationsDelta         `json:"type,required"`
+	Citation BetaCitationsDeltaCitationUnion `json:"citation" api:"required"`
+	Type     constant.CitationsDelta         `json:"type" default:"citations_delta"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		Citation    respjson.Field
@@ -1213,11 +6324,11 @@ func (r *BetaCitationsDeltaCitationUnion) UnmarshalJSON(data []byte) error {
 }
 
 type BetaCitationsWebSearchResultLocation struct {
-	CitedText      string                           `json:"cited_text,required"`
-	EncryptedIndex string                           `json:"encrypted_index,required"`
-	Title          string                           `json:"title,required"`
-	Type           constant.WebSearchResultLocation `json:"type,required"`
-	URL            string                           `json:"url,required"`
+	CitedText      string                           `json:"cited_text" api:"required"`
+	EncryptedIndex string                           `json:"encrypted_index" api:"required"`
+	Title          string                           `json:"title" api:"required"`
+	Type           constant.WebSearchResultLocation `json:"type" default:"web_search_result_location"`
+	URL            string                           `json:"url" api:"required"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		CitedText      respjson.Field
@@ -1243,7 +6354,7 @@ type BetaClearThinking20251015EditParam struct {
 	Keep BetaClearThinking20251015EditKeepUnionParam `json:"keep,omitzero"`
 	// This field can be elided, and will marshal its zero value as
 	// "clear_thinking_20251015".
-	Type constant.ClearThinking20251015 `json:"type,required"`
+	Type constant.ClearThinking20251015 `json:"type" default:"clear_thinking_20251015"`
 	paramObj
 }
 
@@ -1295,20 +6406,20 @@ func (u BetaClearThinking20251015EditKeepUnionParam) GetValue() *int64 {
 // Returns a pointer to the underlying variant's property, if present.
 func (u BetaClearThinking20251015EditKeepUnionParam) GetType() *string {
 	if vt := u.OfThinkingTurns; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfAllThinkingTurns; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	}
 	return nil
 }
 
 type BetaClearThinking20251015EditResponse struct {
 	// Number of input tokens cleared by this edit.
-	ClearedInputTokens int64 `json:"cleared_input_tokens,required"`
+	ClearedInputTokens int64 `json:"cleared_input_tokens" api:"required"`
 	// Number of thinking turns that were cleared.
-	ClearedThinkingTurns int64 `json:"cleared_thinking_turns,required"`
+	ClearedThinkingTurns int64 `json:"cleared_thinking_turns" api:"required"`
 	// The type of context management edit applied.
-	Type constant.ClearThinking20251015 `json:"type,required"`
+	Type constant.ClearThinking20251015 `json:"type" default:"clear_thinking_20251015"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		ClearedInputTokens   respjson.Field
@@ -1340,7 +6451,7 @@ type BetaClearToolUses20250919EditParam struct {
 	Trigger BetaClearToolUses20250919EditTriggerUnionParam `json:"trigger,omitzero"`
 	// This field can be elided, and will marshal its zero value as
 	// "clear_tool_uses_20250919".
-	Type constant.ClearToolUses20250919 `json:"type,required"`
+	Type constant.ClearToolUses20250919 `json:"type" default:"clear_tool_uses_20250919"`
 	paramObj
 }
 
@@ -1405,9 +6516,9 @@ func (u *BetaClearToolUses20250919EditTriggerUnionParam) asAny() any {
 // Returns a pointer to the underlying variant's property, if present.
 func (u BetaClearToolUses20250919EditTriggerUnionParam) GetType() *string {
 	if vt := u.OfInputTokens; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfToolUses; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	}
 	return nil
 }
@@ -1422,13 +6533,21 @@ func (u BetaClearToolUses20250919EditTriggerUnionParam) GetValue() *int64 {
 	return nil
 }
 
+func init() {
+	apijson.RegisterUnion[BetaClearToolUses20250919EditTriggerUnionParam](
+		"type",
+		apijson.Discriminator[BetaInputTokensTriggerParam]("input_tokens"),
+		apijson.Discriminator[BetaToolUsesTriggerParam]("tool_uses"),
+	)
+}
+
 type BetaClearToolUses20250919EditResponse struct {
 	// Number of input tokens cleared by this edit.
-	ClearedInputTokens int64 `json:"cleared_input_tokens,required"`
+	ClearedInputTokens int64 `json:"cleared_input_tokens" api:"required"`
 	// Number of tool uses that were cleared.
-	ClearedToolUses int64 `json:"cleared_tool_uses,required"`
+	ClearedToolUses int64 `json:"cleared_tool_uses" api:"required"`
 	// The type of context management edit applied.
-	Type constant.ClearToolUses20250919 `json:"type,required"`
+	Type constant.ClearToolUses20250919 `json:"type" default:"clear_tool_uses_20250919"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		ClearedInputTokens respjson.Field
@@ -1446,8 +6565,8 @@ func (r *BetaClearToolUses20250919EditResponse) UnmarshalJSON(data []byte) error
 }
 
 type BetaCodeExecutionOutputBlock struct {
-	FileID string                       `json:"file_id,required"`
-	Type   constant.CodeExecutionOutput `json:"type,required"`
+	FileID string                       `json:"file_id" api:"required"`
+	Type   constant.CodeExecutionOutput `json:"type" default:"code_execution_output"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		FileID      respjson.Field
@@ -1465,10 +6584,10 @@ func (r *BetaCodeExecutionOutputBlock) UnmarshalJSON(data []byte) error {
 
 // The properties FileID, Type are required.
 type BetaCodeExecutionOutputBlockParam struct {
-	FileID string `json:"file_id,required"`
+	FileID string `json:"file_id" api:"required"`
 	// This field can be elided, and will marshal its zero value as
 	// "code_execution_output".
-	Type constant.CodeExecutionOutput `json:"type,required"`
+	Type constant.CodeExecutionOutput `json:"type" default:"code_execution_output"`
 	paramObj
 }
 
@@ -1481,11 +6600,11 @@ func (r *BetaCodeExecutionOutputBlockParam) UnmarshalJSON(data []byte) error {
 }
 
 type BetaCodeExecutionResultBlock struct {
-	Content    []BetaCodeExecutionOutputBlock `json:"content,required"`
-	ReturnCode int64                          `json:"return_code,required"`
-	Stderr     string                         `json:"stderr,required"`
-	Stdout     string                         `json:"stdout,required"`
-	Type       constant.CodeExecutionResult   `json:"type,required"`
+	Content    []BetaCodeExecutionOutputBlock `json:"content" api:"required"`
+	ReturnCode int64                          `json:"return_code" api:"required"`
+	Stderr     string                         `json:"stderr" api:"required"`
+	Stdout     string                         `json:"stdout" api:"required"`
+	Type       constant.CodeExecutionResult   `json:"type" default:"code_execution_result"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		Content     respjson.Field
@@ -1506,13 +6625,13 @@ func (r *BetaCodeExecutionResultBlock) UnmarshalJSON(data []byte) error {
 
 // The properties Content, ReturnCode, Stderr, Stdout, Type are required.
 type BetaCodeExecutionResultBlockParam struct {
-	Content    []BetaCodeExecutionOutputBlockParam `json:"content,omitzero,required"`
-	ReturnCode int64                               `json:"return_code,required"`
-	Stderr     string                              `json:"stderr,required"`
-	Stdout     string                              `json:"stdout,required"`
+	Content    []BetaCodeExecutionOutputBlockParam `json:"content,omitzero" api:"required"`
+	ReturnCode int64                               `json:"return_code" api:"required"`
+	Stderr     string                              `json:"stderr" api:"required"`
+	Stdout     string                              `json:"stdout" api:"required"`
 	// This field can be elided, and will marshal its zero value as
 	// "code_execution_result".
-	Type constant.CodeExecutionResult `json:"type,required"`
+	Type constant.CodeExecutionResult `json:"type" default:"code_execution_result"`
 	paramObj
 }
 
@@ -1524,6 +6643,51 @@ func (r *BetaCodeExecutionResultBlockParam) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
+type BetaCodeExecutionTool20250522 struct {
+	// Name of the tool.
+	//
+	// This is how the tool will be called by the model and in `tool_use` blocks.
+	Name constant.CodeExecution         `json:"name" default:"code_execution"`
+	Type constant.CodeExecution20250522 `json:"type" default:"code_execution_20250522"`
+	// Any of "direct", "code_execution_20250825", "code_execution_20260120",
+	// "code_execution_20260521".
+	AllowedCallers []string `json:"allowed_callers"`
+	// Create a cache control breakpoint at this content block.
+	CacheControl BetaCacheControlEphemeral `json:"cache_control" api:"nullable"`
+	// If true, tool will not be included in initial system prompt. Only loaded when
+	// returned via tool_reference from tool search.
+	DeferLoading bool `json:"defer_loading"`
+	// When true, guarantees schema validation on tool names and inputs
+	Strict bool `json:"strict"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Name           respjson.Field
+		Type           respjson.Field
+		AllowedCallers respjson.Field
+		CacheControl   respjson.Field
+		DeferLoading   respjson.Field
+		Strict         respjson.Field
+		ExtraFields    map[string]respjson.Field
+		raw            string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaCodeExecutionTool20250522) RawJSON() string { return r.JSON.raw }
+func (r *BetaCodeExecutionTool20250522) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaCodeExecutionTool20250522 to a
+// BetaCodeExecutionTool20250522Param.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaCodeExecutionTool20250522Param.Overrides()
+func (r BetaCodeExecutionTool20250522) ToParam() BetaCodeExecutionTool20250522Param {
+	return param.Override[BetaCodeExecutionTool20250522Param](json.RawMessage(r.RawJSON()))
+}
+
 // The properties Name, Type are required.
 type BetaCodeExecutionTool20250522Param struct {
 	// If true, tool will not be included in initial system prompt. Only loaded when
@@ -1531,7 +6695,8 @@ type BetaCodeExecutionTool20250522Param struct {
 	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
 	// When true, guarantees schema validation on tool names and inputs
 	Strict param.Opt[bool] `json:"strict,omitzero"`
-	// Any of "direct", "code_execution_20250825", "code_execution_20260120".
+	// Any of "direct", "code_execution_20250825", "code_execution_20260120",
+	// "code_execution_20260521".
 	AllowedCallers []string `json:"allowed_callers,omitzero"`
 	// Create a cache control breakpoint at this content block.
 	CacheControl BetaCacheControlEphemeralParam `json:"cache_control,omitzero"`
@@ -1540,10 +6705,10 @@ type BetaCodeExecutionTool20250522Param struct {
 	// This is how the tool will be called by the model and in `tool_use` blocks.
 	//
 	// This field can be elided, and will marshal its zero value as "code_execution".
-	Name constant.CodeExecution `json:"name,required"`
+	Name constant.CodeExecution `json:"name" default:"code_execution"`
 	// This field can be elided, and will marshal its zero value as
 	// "code_execution_20250522".
-	Type constant.CodeExecution20250522 `json:"type,required"`
+	Type constant.CodeExecution20250522 `json:"type" default:"code_execution_20250522"`
 	paramObj
 }
 
@@ -1555,6 +6720,51 @@ func (r *BetaCodeExecutionTool20250522Param) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
+type BetaCodeExecutionTool20250825 struct {
+	// Name of the tool.
+	//
+	// This is how the tool will be called by the model and in `tool_use` blocks.
+	Name constant.CodeExecution         `json:"name" default:"code_execution"`
+	Type constant.CodeExecution20250825 `json:"type" default:"code_execution_20250825"`
+	// Any of "direct", "code_execution_20250825", "code_execution_20260120",
+	// "code_execution_20260521".
+	AllowedCallers []string `json:"allowed_callers"`
+	// Create a cache control breakpoint at this content block.
+	CacheControl BetaCacheControlEphemeral `json:"cache_control" api:"nullable"`
+	// If true, tool will not be included in initial system prompt. Only loaded when
+	// returned via tool_reference from tool search.
+	DeferLoading bool `json:"defer_loading"`
+	// When true, guarantees schema validation on tool names and inputs
+	Strict bool `json:"strict"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Name           respjson.Field
+		Type           respjson.Field
+		AllowedCallers respjson.Field
+		CacheControl   respjson.Field
+		DeferLoading   respjson.Field
+		Strict         respjson.Field
+		ExtraFields    map[string]respjson.Field
+		raw            string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaCodeExecutionTool20250825) RawJSON() string { return r.JSON.raw }
+func (r *BetaCodeExecutionTool20250825) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaCodeExecutionTool20250825 to a
+// BetaCodeExecutionTool20250825Param.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaCodeExecutionTool20250825Param.Overrides()
+func (r BetaCodeExecutionTool20250825) ToParam() BetaCodeExecutionTool20250825Param {
+	return param.Override[BetaCodeExecutionTool20250825Param](json.RawMessage(r.RawJSON()))
+}
+
 // The properties Name, Type are required.
 type BetaCodeExecutionTool20250825Param struct {
 	// If true, tool will not be included in initial system prompt. Only loaded when
@@ -1562,7 +6772,8 @@ type BetaCodeExecutionTool20250825Param struct {
 	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
 	// When true, guarantees schema validation on tool names and inputs
 	Strict param.Opt[bool] `json:"strict,omitzero"`
-	// Any of "direct", "code_execution_20250825", "code_execution_20260120".
+	// Any of "direct", "code_execution_20250825", "code_execution_20260120",
+	// "code_execution_20260521".
 	AllowedCallers []string `json:"allowed_callers,omitzero"`
 	// Create a cache control breakpoint at this content block.
 	CacheControl BetaCacheControlEphemeralParam `json:"cache_control,omitzero"`
@@ -1571,10 +6782,10 @@ type BetaCodeExecutionTool20250825Param struct {
 	// This is how the tool will be called by the model and in `tool_use` blocks.
 	//
 	// This field can be elided, and will marshal its zero value as "code_execution".
-	Name constant.CodeExecution `json:"name,required"`
+	Name constant.CodeExecution `json:"name" default:"code_execution"`
 	// This field can be elided, and will marshal its zero value as
 	// "code_execution_20250825".
-	Type constant.CodeExecution20250825 `json:"type,required"`
+	Type constant.CodeExecution20250825 `json:"type" default:"code_execution_20250825"`
 	paramObj
 }
 
@@ -1588,6 +6799,53 @@ func (r *BetaCodeExecutionTool20250825Param) UnmarshalJSON(data []byte) error {
 
 // Code execution tool with REPL state persistence (daemon mode + gVisor
 // checkpoint).
+type BetaCodeExecutionTool20260120 struct {
+	// Name of the tool.
+	//
+	// This is how the tool will be called by the model and in `tool_use` blocks.
+	Name constant.CodeExecution         `json:"name" default:"code_execution"`
+	Type constant.CodeExecution20260120 `json:"type" default:"code_execution_20260120"`
+	// Any of "direct", "code_execution_20250825", "code_execution_20260120",
+	// "code_execution_20260521".
+	AllowedCallers []string `json:"allowed_callers"`
+	// Create a cache control breakpoint at this content block.
+	CacheControl BetaCacheControlEphemeral `json:"cache_control" api:"nullable"`
+	// If true, tool will not be included in initial system prompt. Only loaded when
+	// returned via tool_reference from tool search.
+	DeferLoading bool `json:"defer_loading"`
+	// When true, guarantees schema validation on tool names and inputs
+	Strict bool `json:"strict"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Name           respjson.Field
+		Type           respjson.Field
+		AllowedCallers respjson.Field
+		CacheControl   respjson.Field
+		DeferLoading   respjson.Field
+		Strict         respjson.Field
+		ExtraFields    map[string]respjson.Field
+		raw            string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaCodeExecutionTool20260120) RawJSON() string { return r.JSON.raw }
+func (r *BetaCodeExecutionTool20260120) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaCodeExecutionTool20260120 to a
+// BetaCodeExecutionTool20260120Param.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaCodeExecutionTool20260120Param.Overrides()
+func (r BetaCodeExecutionTool20260120) ToParam() BetaCodeExecutionTool20260120Param {
+	return param.Override[BetaCodeExecutionTool20260120Param](json.RawMessage(r.RawJSON()))
+}
+
+// Code execution tool with REPL state persistence (daemon mode + gVisor
+// checkpoint).
 //
 // The properties Name, Type are required.
 type BetaCodeExecutionTool20260120Param struct {
@@ -1596,7 +6854,8 @@ type BetaCodeExecutionTool20260120Param struct {
 	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
 	// When true, guarantees schema validation on tool names and inputs
 	Strict param.Opt[bool] `json:"strict,omitzero"`
-	// Any of "direct", "code_execution_20250825", "code_execution_20260120".
+	// Any of "direct", "code_execution_20250825", "code_execution_20260120",
+	// "code_execution_20260521".
 	AllowedCallers []string `json:"allowed_callers,omitzero"`
 	// Create a cache control breakpoint at this content block.
 	CacheControl BetaCacheControlEphemeralParam `json:"cache_control,omitzero"`
@@ -1605,10 +6864,10 @@ type BetaCodeExecutionTool20260120Param struct {
 	// This is how the tool will be called by the model and in `tool_use` blocks.
 	//
 	// This field can be elided, and will marshal its zero value as "code_execution".
-	Name constant.CodeExecution `json:"name,required"`
+	Name constant.CodeExecution `json:"name" default:"code_execution"`
 	// This field can be elided, and will marshal its zero value as
 	// "code_execution_20260120".
-	Type constant.CodeExecution20260120 `json:"type,required"`
+	Type constant.CodeExecution20260120 `json:"type" default:"code_execution_20260120"`
 	paramObj
 }
 
@@ -1620,11 +6879,90 @@ func (r *BetaCodeExecutionTool20260120Param) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
+// Code execution tool with REPL state persistence.
+type BetaCodeExecutionTool20260521 struct {
+	// Name of the tool.
+	//
+	// This is how the tool will be called by the model and in `tool_use` blocks.
+	Name constant.CodeExecution         `json:"name" default:"code_execution"`
+	Type constant.CodeExecution20260521 `json:"type" default:"code_execution_20260521"`
+	// Any of "direct", "code_execution_20250825", "code_execution_20260120",
+	// "code_execution_20260521".
+	AllowedCallers []string `json:"allowed_callers"`
+	// Create a cache control breakpoint at this content block.
+	CacheControl BetaCacheControlEphemeral `json:"cache_control" api:"nullable"`
+	// If true, tool will not be included in initial system prompt. Only loaded when
+	// returned via tool_reference from tool search.
+	DeferLoading bool `json:"defer_loading"`
+	// When true, guarantees schema validation on tool names and inputs
+	Strict bool `json:"strict"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Name           respjson.Field
+		Type           respjson.Field
+		AllowedCallers respjson.Field
+		CacheControl   respjson.Field
+		DeferLoading   respjson.Field
+		Strict         respjson.Field
+		ExtraFields    map[string]respjson.Field
+		raw            string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaCodeExecutionTool20260521) RawJSON() string { return r.JSON.raw }
+func (r *BetaCodeExecutionTool20260521) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaCodeExecutionTool20260521 to a
+// BetaCodeExecutionTool20260521Param.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaCodeExecutionTool20260521Param.Overrides()
+func (r BetaCodeExecutionTool20260521) ToParam() BetaCodeExecutionTool20260521Param {
+	return param.Override[BetaCodeExecutionTool20260521Param](json.RawMessage(r.RawJSON()))
+}
+
+// Code execution tool with REPL state persistence.
+//
+// The properties Name, Type are required.
+type BetaCodeExecutionTool20260521Param struct {
+	// If true, tool will not be included in initial system prompt. Only loaded when
+	// returned via tool_reference from tool search.
+	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
+	// When true, guarantees schema validation on tool names and inputs
+	Strict param.Opt[bool] `json:"strict,omitzero"`
+	// Any of "direct", "code_execution_20250825", "code_execution_20260120",
+	// "code_execution_20260521".
+	AllowedCallers []string `json:"allowed_callers,omitzero"`
+	// Create a cache control breakpoint at this content block.
+	CacheControl BetaCacheControlEphemeralParam `json:"cache_control,omitzero"`
+	// Name of the tool.
+	//
+	// This is how the tool will be called by the model and in `tool_use` blocks.
+	//
+	// This field can be elided, and will marshal its zero value as "code_execution".
+	Name constant.CodeExecution `json:"name" default:"code_execution"`
+	// This field can be elided, and will marshal its zero value as
+	// "code_execution_20260521".
+	Type constant.CodeExecution20260521 `json:"type" default:"code_execution_20260521"`
+	paramObj
+}
+
+func (r BetaCodeExecutionTool20260521Param) MarshalJSON() (data []byte, err error) {
+	type shadow BetaCodeExecutionTool20260521Param
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaCodeExecutionTool20260521Param) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
 type BetaCodeExecutionToolResultBlock struct {
-	// Code execution result with encrypted stdout for PFC + web_search results.
-	Content   BetaCodeExecutionToolResultBlockContentUnion `json:"content,required"`
-	ToolUseID string                                       `json:"tool_use_id,required"`
-	Type      constant.CodeExecutionToolResult             `json:"type,required"`
+	Content   BetaCodeExecutionToolResultBlockContentUnion `json:"content" api:"required"`
+	ToolUseID string                                       `json:"tool_use_id" api:"required"`
+	Type      constant.CodeExecutionToolResult             `json:"type" default:"code_execution_tool_result"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		Content     respjson.Field
@@ -1693,14 +7031,13 @@ func (r *BetaCodeExecutionToolResultBlockContentUnion) UnmarshalJSON(data []byte
 
 // The properties Content, ToolUseID, Type are required.
 type BetaCodeExecutionToolResultBlockParam struct {
-	// Code execution result with encrypted stdout for PFC + web_search results.
-	Content   BetaCodeExecutionToolResultBlockParamContentUnion `json:"content,omitzero,required"`
-	ToolUseID string                                            `json:"tool_use_id,required"`
+	Content   BetaCodeExecutionToolResultBlockParamContentUnion `json:"content,omitzero" api:"required"`
+	ToolUseID string                                            `json:"tool_use_id" api:"required"`
 	// Create a cache control breakpoint at this content block.
 	CacheControl BetaCacheControlEphemeralParam `json:"cache_control,omitzero"`
 	// This field can be elided, and will marshal its zero value as
 	// "code_execution_tool_result".
-	Type constant.CodeExecutionToolResult `json:"type,required"`
+	Type constant.CodeExecutionToolResult `json:"type" default:"code_execution_tool_result"`
 	paramObj
 }
 
@@ -1773,11 +7110,11 @@ func (u BetaCodeExecutionToolResultBlockParamContentUnion) GetEncryptedStdout() 
 // Returns a pointer to the underlying variant's property, if present.
 func (u BetaCodeExecutionToolResultBlockParamContentUnion) GetType() *string {
 	if vt := u.OfError; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfResultBlock; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfRequestEncryptedCodeExecutionResultBlock; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	}
 	return nil
 }
@@ -1815,8 +7152,8 @@ func (u BetaCodeExecutionToolResultBlockParamContentUnion) GetContent() []BetaCo
 type BetaCodeExecutionToolResultError struct {
 	// Any of "invalid_tool_input", "unavailable", "too_many_requests",
 	// "execution_time_exceeded".
-	ErrorCode BetaCodeExecutionToolResultErrorCode  `json:"error_code,required"`
-	Type      constant.CodeExecutionToolResultError `json:"type,required"`
+	ErrorCode BetaCodeExecutionToolResultErrorCode  `json:"error_code" api:"required"`
+	Type      constant.CodeExecutionToolResultError `json:"type" default:"code_execution_tool_result_error"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		ErrorCode   respjson.Field
@@ -1845,10 +7182,10 @@ const (
 type BetaCodeExecutionToolResultErrorParam struct {
 	// Any of "invalid_tool_input", "unavailable", "too_many_requests",
 	// "execution_time_exceeded".
-	ErrorCode BetaCodeExecutionToolResultErrorCode `json:"error_code,omitzero,required"`
+	ErrorCode BetaCodeExecutionToolResultErrorCode `json:"error_code,omitzero" api:"required"`
 	// This field can be elided, and will marshal its zero value as
 	// "code_execution_tool_result_error".
-	Type constant.CodeExecutionToolResultError `json:"type,required"`
+	Type constant.CodeExecutionToolResultError `json:"type" default:"code_execution_tool_result_error"`
 	paramObj
 }
 
@@ -1872,7 +7209,7 @@ type BetaCompact20260112EditParam struct {
 	// When to trigger compaction. Defaults to 150000 input tokens.
 	Trigger BetaInputTokensTriggerParam `json:"trigger,omitzero"`
 	// This field can be elided, and will marshal its zero value as "compact_20260112".
-	Type constant.Compact20260112 `json:"type,required"`
+	Type constant.Compact20260112 `json:"type" default:"compact_20260112"`
 	paramObj
 }
 
@@ -1891,20 +7228,122 @@ func (r *BetaCompact20260112EditParam) UnmarshalJSON(data []byte) error {
 // compaction blocks with null content; the server treats them as no-ops.
 type BetaCompactionBlock struct {
 	// Summary of compacted content, or null if compaction failed
-	Content string              `json:"content,required"`
-	Type    constant.Compaction `json:"type,required"`
+	Content string `json:"content" api:"required"`
+	// Opaque metadata from prior compaction, to be round-tripped verbatim
+	EncryptedContent string              `json:"encrypted_content" api:"required"`
+	Type             constant.Compaction `json:"type" default:"compaction"`
+	// Signature over the summary, to be sent back with the block verbatim
+	Signature string `json:"signature" api:"nullable"`
+	// The tool changes of the compacted range: the `tool_addition` and `tool_removal`
+	// blocks that take the request's `tools` to the tool set in effect at the end of
+	// the range, or `[]` when the range changed no tool. Absent when the server did
+	// not compute them. Send the block back unchanged.
+	ToolChanges []BetaCompactionBlockToolChangeUnion `json:"tool_changes" api:"nullable"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
-		Content     respjson.Field
-		Type        respjson.Field
-		ExtraFields map[string]respjson.Field
-		raw         string
+		Content          respjson.Field
+		EncryptedContent respjson.Field
+		Type             respjson.Field
+		Signature        respjson.Field
+		ToolChanges      respjson.Field
+		ExtraFields      map[string]respjson.Field
+		raw              string
 	} `json:"-"`
 }
 
 // Returns the unmodified JSON received from the API
 func (r BetaCompactionBlock) RawJSON() string { return r.JSON.raw }
 func (r *BetaCompactionBlock) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// BetaCompactionBlockToolChangeUnion contains all possible properties and values
+// from [BetaResponseToolAdditionBlock], [BetaResponseToolRemovalBlock].
+//
+// Use the [BetaCompactionBlockToolChangeUnion.AsAny] method to switch on the
+// variant.
+//
+// Use the methods beginning with 'As' to cast the union to one of its variants.
+type BetaCompactionBlockToolChangeUnion struct {
+	// This field is a union of [BetaResponseToolAdditionBlockToolUnion],
+	// [BetaResponseToolRemovalBlockToolUnion]
+	Tool BetaCompactionBlockToolChangeUnionTool `json:"tool"`
+	// Any of "tool_addition", "tool_removal".
+	Type string `json:"type"`
+	JSON struct {
+		Tool respjson.Field
+		Type respjson.Field
+		raw  string
+	} `json:"-"`
+}
+
+// anyBetaCompactionBlockToolChange is implemented by each variant of
+// [BetaCompactionBlockToolChangeUnion] to add type safety for the return type of
+// [BetaCompactionBlockToolChangeUnion.AsAny]
+type anyBetaCompactionBlockToolChange interface {
+	implBetaCompactionBlockToolChangeUnion()
+}
+
+func (BetaResponseToolAdditionBlock) implBetaCompactionBlockToolChangeUnion() {}
+func (BetaResponseToolRemovalBlock) implBetaCompactionBlockToolChangeUnion()  {}
+
+// Use the following switch statement to find the correct variant
+//
+//	switch variant := BetaCompactionBlockToolChangeUnion.AsAny().(type) {
+//	case anthropic.BetaResponseToolAdditionBlock:
+//	case anthropic.BetaResponseToolRemovalBlock:
+//	default:
+//	  fmt.Errorf("no variant present")
+//	}
+func (u BetaCompactionBlockToolChangeUnion) AsAny() anyBetaCompactionBlockToolChange {
+	switch u.Type {
+	case "tool_addition":
+		return u.AsToolAddition()
+	case "tool_removal":
+		return u.AsToolRemoval()
+	}
+	return nil
+}
+
+func (u BetaCompactionBlockToolChangeUnion) AsToolAddition() (v BetaResponseToolAdditionBlock) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaCompactionBlockToolChangeUnion) AsToolRemoval() (v BetaResponseToolRemovalBlock) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+// Returns the unmodified JSON received from the API
+func (u BetaCompactionBlockToolChangeUnion) RawJSON() string { return u.JSON.raw }
+
+func (r *BetaCompactionBlockToolChangeUnion) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// BetaCompactionBlockToolChangeUnionTool is an implicit subunion of
+// [BetaCompactionBlockToolChangeUnion]. BetaCompactionBlockToolChangeUnionTool
+// provides convenient access to the sub-properties of the union.
+//
+// For type safety it is recommended to directly use a variant of the
+// [BetaCompactionBlockToolChangeUnion].
+type BetaCompactionBlockToolChangeUnionTool struct {
+	Name       string `json:"name"`
+	Type       string `json:"type"`
+	ServerName string `json:"server_name"`
+	// This field is from variant [BetaResponseToolAdditionBlockToolUnion].
+	Definition BetaResponseToolUnion `json:"definition"`
+	JSON       struct {
+		Name       respjson.Field
+		Type       respjson.Field
+		ServerName respjson.Field
+		Definition respjson.Field
+		raw        string
+	} `json:"-"`
+}
+
+func (r *BetaCompactionBlockToolChangeUnionTool) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
@@ -1916,14 +7355,23 @@ func (r *BetaCompactionBlock) UnmarshalJSON(data []byte) error {
 // When content is None, the block represents a failed compaction. The server
 // treats these as no-ops. Empty string content is not allowed.
 //
-// The properties Content, Type are required.
+// The property Type is required.
 type BetaCompactionBlockParam struct {
 	// Summary of previously compacted content, or null if compaction failed
-	Content param.Opt[string] `json:"content,omitzero,required"`
+	Content param.Opt[string] `json:"content,omitzero"`
+	// Opaque metadata from prior compaction, to be round-tripped verbatim
+	EncryptedContent param.Opt[string] `json:"encrypted_content,omitzero"`
+	// The block's signature as returned, to be sent back verbatim
+	Signature param.Opt[string] `json:"signature,omitzero"`
+	// The tool changes of the compacted range, as the server returned them on this
+	// block: the `tool_addition` and `tool_removal` entries that take the request's
+	// `tools` to the tool set in effect at the end of the range. Send them back
+	// unchanged with the block.
+	ToolChanges []BetaCompactionBlockParamToolChangeUnion `json:"tool_changes,omitzero"`
 	// Create a cache control breakpoint at this content block.
 	CacheControl BetaCacheControlEphemeralParam `json:"cache_control,omitzero"`
 	// This field can be elided, and will marshal its zero value as "compaction".
-	Type constant.Compaction `json:"type,required"`
+	Type constant.Compaction `json:"type" default:"compaction"`
 	paramObj
 }
 
@@ -1935,15 +7383,187 @@ func (r *BetaCompactionBlockParam) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
+// Only one field can be non-zero.
+//
+// Use [param.IsOmitted] to confirm if a field is set.
+type BetaCompactionBlockParamToolChangeUnion struct {
+	OfToolAddition *BetaRequestToolAdditionBlockParam `json:",omitzero,inline"`
+	OfToolRemoval  *BetaRequestToolRemovalBlockParam  `json:",omitzero,inline"`
+	paramUnion
+}
+
+func (u BetaCompactionBlockParamToolChangeUnion) MarshalJSON() ([]byte, error) {
+	return param.MarshalUnion(u, u.OfToolAddition, u.OfToolRemoval)
+}
+func (u *BetaCompactionBlockParamToolChangeUnion) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, u)
+}
+
+func (u *BetaCompactionBlockParamToolChangeUnion) asAny() any {
+	if !param.IsOmitted(u.OfToolAddition) {
+		return u.OfToolAddition
+	} else if !param.IsOmitted(u.OfToolRemoval) {
+		return u.OfToolRemoval
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u BetaCompactionBlockParamToolChangeUnion) GetType() *string {
+	if vt := u.OfToolAddition; vt != nil {
+		return paramutil.AddrOrDefault(vt.Type)
+	} else if vt := u.OfToolRemoval; vt != nil {
+		return paramutil.AddrOrDefault(vt.Type)
+	}
+	return nil
+}
+
+// Returns a subunion which exports methods to access subproperties
+//
+// Or use AsAny() to get the underlying value
+func (u BetaCompactionBlockParamToolChangeUnion) GetTool() (res betaCompactionBlockParamToolChangeUnionTool) {
+	if vt := u.OfToolAddition; vt != nil {
+		res.any = vt.Tool.asAny()
+	} else if vt := u.OfToolRemoval; vt != nil {
+		res.any = vt.Tool.asAny()
+	}
+	return
+}
+
+// Can have the runtime types [*BetaToolChangeToolReferenceParam],
+// [*BetaToolChangeMCPToolReferenceParam],
+// [*BetaToolChangeMCPToolsetReferenceParam], [*BetaToolChangeToolDefinitionParam]
+type betaCompactionBlockParamToolChangeUnionTool struct{ any }
+
+// Use the following switch statement to get the type of the union:
+//
+//	switch u.AsAny().(type) {
+//	case *anthropic.BetaToolChangeToolReferenceParam:
+//	case *anthropic.BetaToolChangeMCPToolReferenceParam:
+//	case *anthropic.BetaToolChangeMCPToolsetReferenceParam:
+//	case *anthropic.BetaToolChangeToolDefinitionParam:
+//	default:
+//	    fmt.Errorf("not present")
+//	}
+func (u betaCompactionBlockParamToolChangeUnionTool) AsAny() any { return u.any }
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaCompactionBlockParamToolChangeUnionTool) GetDefinition() *BetaToolUnionParam {
+	switch vt := u.any.(type) {
+	case *BetaRequestToolAdditionBlockToolUnionParam:
+		return vt.GetDefinition()
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaCompactionBlockParamToolChangeUnionTool) GetName() *string {
+	switch vt := u.any.(type) {
+	case *BetaRequestToolAdditionBlockToolUnionParam:
+		return vt.GetName()
+	case *BetaRequestToolRemovalBlockToolUnionParam:
+		return vt.GetName()
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaCompactionBlockParamToolChangeUnionTool) GetType() *string {
+	switch vt := u.any.(type) {
+	case *BetaRequestToolAdditionBlockToolUnionParam:
+		return vt.GetType()
+	case *BetaRequestToolRemovalBlockToolUnionParam:
+		return vt.GetType()
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaCompactionBlockParamToolChangeUnionTool) GetServerName() *string {
+	switch vt := u.any.(type) {
+	case *BetaRequestToolAdditionBlockToolUnionParam:
+		return vt.GetServerName()
+	case *BetaRequestToolRemovalBlockToolUnionParam:
+		return vt.GetServerName()
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's CacheControl property, if present.
+func (u BetaCompactionBlockParamToolChangeUnion) GetCacheControl() *BetaCacheControlEphemeralParam {
+	if vt := u.OfToolAddition; vt != nil {
+		return &vt.CacheControl
+	} else if vt := u.OfToolRemoval; vt != nil {
+		return &vt.CacheControl
+	}
+	return nil
+}
+
+func init() {
+	apijson.RegisterUnion[BetaCompactionBlockParamToolChangeUnion](
+		"type",
+		apijson.Discriminator[BetaRequestToolAdditionBlockParam]("tool_addition"),
+		apijson.Discriminator[BetaRequestToolRemovalBlockParam]("tool_removal"),
+	)
+}
+
+// Only one field can be non-zero.
+//
+// Use [param.IsOmitted] to confirm if a field is set.
+type BetaCompactionConfigUnionParam struct {
+	OfSummarize *BetaSummarizeCompactionParam `json:",omitzero,inline"`
+	paramUnion
+}
+
+func (u BetaCompactionConfigUnionParam) MarshalJSON() ([]byte, error) {
+	return param.MarshalUnion(u, u.OfSummarize)
+}
+func (u *BetaCompactionConfigUnionParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, u)
+}
+
+func (u *BetaCompactionConfigUnionParam) asAny() any {
+	if !param.IsOmitted(u.OfSummarize) {
+		return u.OfSummarize
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u BetaCompactionConfigUnionParam) GetInstructions() *string {
+	if vt := u.OfSummarize; vt != nil && vt.Instructions.Valid() {
+		return &vt.Instructions.Value
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u BetaCompactionConfigUnionParam) GetType() *string {
+	if vt := u.OfSummarize; vt != nil {
+		return (*string)(&vt.Type)
+	}
+	return nil
+}
+
+func init() {
+	apijson.RegisterUnion[BetaCompactionConfigUnionParam](
+		"type",
+		apijson.Discriminator[BetaSummarizeCompactionParam]("summarize"),
+	)
+}
+
 type BetaCompactionContentBlockDelta struct {
-	Content string                   `json:"content,required"`
-	Type    constant.CompactionDelta `json:"type,required"`
+	Content string `json:"content" api:"required"`
+	// Opaque metadata from prior compaction, to be round-tripped verbatim
+	EncryptedContent string                   `json:"encrypted_content" api:"required"`
+	Type             constant.CompactionDelta `json:"type" default:"compaction_delta"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
-		Content     respjson.Field
-		Type        respjson.Field
-		ExtraFields map[string]respjson.Field
-		raw         string
+		Content          respjson.Field
+		EncryptedContent respjson.Field
+		Type             respjson.Field
+		ExtraFields      map[string]respjson.Field
+		raw              string
 	} `json:"-"`
 }
 
@@ -1956,17 +7576,17 @@ func (r *BetaCompactionContentBlockDelta) UnmarshalJSON(data []byte) error {
 // Token usage for a compaction iteration.
 type BetaCompactionIterationUsage struct {
 	// Breakdown of cached tokens by TTL
-	CacheCreation BetaCacheCreation `json:"cache_creation,required"`
+	CacheCreation BetaCacheCreation `json:"cache_creation" api:"required"`
 	// The number of input tokens used to create the cache entry.
-	CacheCreationInputTokens int64 `json:"cache_creation_input_tokens,required"`
+	CacheCreationInputTokens int64 `json:"cache_creation_input_tokens" api:"required"`
 	// The number of input tokens read from the cache.
-	CacheReadInputTokens int64 `json:"cache_read_input_tokens,required"`
+	CacheReadInputTokens int64 `json:"cache_read_input_tokens" api:"required"`
 	// The number of input tokens which were used.
-	InputTokens int64 `json:"input_tokens,required"`
+	InputTokens int64 `json:"input_tokens" api:"required"`
 	// The number of output tokens which were used.
-	OutputTokens int64 `json:"output_tokens,required"`
+	OutputTokens int64 `json:"output_tokens" api:"required"`
 	// Usage for a compaction iteration
-	Type constant.Compaction `json:"type,required"`
+	Type constant.Compaction `json:"type" default:"compaction"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		CacheCreation            respjson.Field
@@ -1986,15 +7606,2260 @@ func (r *BetaCompactionIterationUsage) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
+// `cursor_position`'s config overrides.
+type BetaComputerCursorPositionConfig struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading bool `json:"defer_loading" api:"nullable"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled bool `json:"enabled" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaComputerCursorPositionConfig) RawJSON() string { return r.JSON.raw }
+func (r *BetaComputerCursorPositionConfig) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaComputerCursorPositionConfig to a
+// BetaComputerCursorPositionConfigParam.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaComputerCursorPositionConfigParam.Overrides()
+func (r BetaComputerCursorPositionConfig) ToParam() BetaComputerCursorPositionConfigParam {
+	return param.Override[BetaComputerCursorPositionConfigParam](json.RawMessage(r.RawJSON()))
+}
+
+// `cursor_position`'s config overrides.
+type BetaComputerCursorPositionConfigParam struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled param.Opt[bool] `json:"enabled,omitzero"`
+	paramObj
+}
+
+func (r BetaComputerCursorPositionConfigParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaComputerCursorPositionConfigParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaComputerCursorPositionConfigParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Get the current (x, y) pixel coordinate of the cursor.
+type BetaComputerCursorPositionInput struct {
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaComputerCursorPositionInput) RawJSON() string { return r.JSON.raw }
+func (r *BetaComputerCursorPositionInput) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaComputerCursorPositionToolUseBlock struct {
+	ID string `json:"id" api:"required"`
+	// Get the current (x, y) pixel coordinate of the cursor.
+	Input       BetaComputerCursorPositionInput `json:"input" api:"required"`
+	Name        constant.CursorPosition         `json:"name" default:"cursor_position"`
+	ToolsetName constant.Computer               `json:"toolset_name" default:"computer"`
+	Type        constant.ToolUse                `json:"type" default:"tool_use"`
+	// Which party invoked the tool call: the model directly, or a server tool on its
+	// behalf.
+	Caller BetaToolUseCallerUnion `json:"caller"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID          respjson.Field
+		Input       respjson.Field
+		Name        respjson.Field
+		ToolsetName respjson.Field
+		Type        respjson.Field
+		Caller      respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaComputerCursorPositionToolUseBlock) RawJSON() string { return r.JSON.raw }
+func (r *BetaComputerCursorPositionToolUseBlock) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// `double_click`'s config overrides.
+type BetaComputerDoubleClickConfig struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading bool `json:"defer_loading" api:"nullable"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled bool `json:"enabled" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaComputerDoubleClickConfig) RawJSON() string { return r.JSON.raw }
+func (r *BetaComputerDoubleClickConfig) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaComputerDoubleClickConfig to a
+// BetaComputerDoubleClickConfigParam.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaComputerDoubleClickConfigParam.Overrides()
+func (r BetaComputerDoubleClickConfig) ToParam() BetaComputerDoubleClickConfigParam {
+	return param.Override[BetaComputerDoubleClickConfigParam](json.RawMessage(r.RawJSON()))
+}
+
+// `double_click`'s config overrides.
+type BetaComputerDoubleClickConfigParam struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled param.Opt[bool] `json:"enabled,omitzero"`
+	paramObj
+}
+
+func (r BetaComputerDoubleClickConfigParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaComputerDoubleClickConfigParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaComputerDoubleClickConfigParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Double-click the left mouse button at the specified (x, y) pixel coordinate, or
+// the current cursor position if `coordinate` is omitted.
+type BetaComputerDoubleClickInput struct {
+	// (x, y): x pixels from the left edge, y pixels from the top edge.
+	Coordinate []int64 `json:"coordinate" api:"nullable"`
+	// Optional key combination to hold down during this action (e.g. "ctrl", "shift",
+	// "ctrl+shift").
+	Text string `json:"text" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Coordinate  respjson.Field
+		Text        respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaComputerDoubleClickInput) RawJSON() string { return r.JSON.raw }
+func (r *BetaComputerDoubleClickInput) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaComputerDoubleClickToolUseBlock struct {
+	ID string `json:"id" api:"required"`
+	// Double-click the left mouse button at the specified (x, y) pixel coordinate, or
+	// the current cursor position if `coordinate` is omitted.
+	Input       BetaComputerDoubleClickInput `json:"input" api:"required"`
+	Name        constant.DoubleClick         `json:"name" default:"double_click"`
+	ToolsetName constant.Computer            `json:"toolset_name" default:"computer"`
+	Type        constant.ToolUse             `json:"type" default:"tool_use"`
+	// Which party invoked the tool call: the model directly, or a server tool on its
+	// behalf.
+	Caller BetaToolUseCallerUnion `json:"caller"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID          respjson.Field
+		Input       respjson.Field
+		Name        respjson.Field
+		ToolsetName respjson.Field
+		Type        respjson.Field
+		Caller      respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaComputerDoubleClickToolUseBlock) RawJSON() string { return r.JSON.raw }
+func (r *BetaComputerDoubleClickToolUseBlock) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// `hold_key`'s config overrides.
+type BetaComputerHoldKeyConfig struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading bool `json:"defer_loading" api:"nullable"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled bool `json:"enabled" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaComputerHoldKeyConfig) RawJSON() string { return r.JSON.raw }
+func (r *BetaComputerHoldKeyConfig) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaComputerHoldKeyConfig to a
+// BetaComputerHoldKeyConfigParam.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaComputerHoldKeyConfigParam.Overrides()
+func (r BetaComputerHoldKeyConfig) ToParam() BetaComputerHoldKeyConfigParam {
+	return param.Override[BetaComputerHoldKeyConfigParam](json.RawMessage(r.RawJSON()))
+}
+
+// `hold_key`'s config overrides.
+type BetaComputerHoldKeyConfigParam struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled param.Opt[bool] `json:"enabled,omitzero"`
+	paramObj
+}
+
+func (r BetaComputerHoldKeyConfigParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaComputerHoldKeyConfigParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaComputerHoldKeyConfigParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Hold down a key or key-combination for a specified duration. Uses the same key
+// syntax as `key`.
+type BetaComputerHoldKeyInput struct {
+	// Duration to hold the key, in seconds.
+	Duration int64 `json:"duration" api:"required"`
+	// The key or key-combination to hold.
+	Text string `json:"text" api:"required"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Duration    respjson.Field
+		Text        respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaComputerHoldKeyInput) RawJSON() string { return r.JSON.raw }
+func (r *BetaComputerHoldKeyInput) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaComputerHoldKeyToolUseBlock struct {
+	ID string `json:"id" api:"required"`
+	// Hold down a key or key-combination for a specified duration. Uses the same key
+	// syntax as `key`.
+	Input       BetaComputerHoldKeyInput `json:"input" api:"required"`
+	Name        constant.HoldKey         `json:"name" default:"hold_key"`
+	ToolsetName constant.Computer        `json:"toolset_name" default:"computer"`
+	Type        constant.ToolUse         `json:"type" default:"tool_use"`
+	// Which party invoked the tool call: the model directly, or a server tool on its
+	// behalf.
+	Caller BetaToolUseCallerUnion `json:"caller"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID          respjson.Field
+		Input       respjson.Field
+		Name        respjson.Field
+		ToolsetName respjson.Field
+		Type        respjson.Field
+		Caller      respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaComputerHoldKeyToolUseBlock) RawJSON() string { return r.JSON.raw }
+func (r *BetaComputerHoldKeyToolUseBlock) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// `key`'s config overrides.
+type BetaComputerKeyConfig struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading bool `json:"defer_loading" api:"nullable"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled bool `json:"enabled" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaComputerKeyConfig) RawJSON() string { return r.JSON.raw }
+func (r *BetaComputerKeyConfig) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaComputerKeyConfig to a BetaComputerKeyConfigParam.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaComputerKeyConfigParam.Overrides()
+func (r BetaComputerKeyConfig) ToParam() BetaComputerKeyConfigParam {
+	return param.Override[BetaComputerKeyConfigParam](json.RawMessage(r.RawJSON()))
+}
+
+// `key`'s config overrides.
+type BetaComputerKeyConfigParam struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled param.Opt[bool] `json:"enabled,omitzero"`
+	paramObj
+}
+
+func (r BetaComputerKeyConfigParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaComputerKeyConfigParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaComputerKeyConfigParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Press a key or key-combination on the keyboard. Use "+" to combine modifiers
+// with a key (e.g. "ctrl+s", "alt+Tab", "ctrl+shift+Escape"). Key names are
+// case-insensitive; common names like "Return", "Tab", "Escape", "Up", "Down",
+// "Left", "Right", "Home", "End", "Page_Up", "Page_Down", "Delete", "BackSpace"
+// are supported.
+type BetaComputerKeyInput struct {
+	// The key or key-combination to press.
+	Text string `json:"text" api:"required"`
+	// Number of times to repeat the key press. Default is 1.
+	Repeat int64 `json:"repeat" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Text        respjson.Field
+		Repeat      respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaComputerKeyInput) RawJSON() string { return r.JSON.raw }
+func (r *BetaComputerKeyInput) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaComputerKeyToolUseBlock struct {
+	ID string `json:"id" api:"required"`
+	// Press a key or key-combination on the keyboard. Use "+" to combine modifiers
+	// with a key (e.g. "ctrl+s", "alt+Tab", "ctrl+shift+Escape"). Key names are
+	// case-insensitive; common names like "Return", "Tab", "Escape", "Up", "Down",
+	// "Left", "Right", "Home", "End", "Page_Up", "Page_Down", "Delete", "BackSpace"
+	// are supported.
+	Input       BetaComputerKeyInput `json:"input" api:"required"`
+	Name        constant.Key         `json:"name" default:"key"`
+	ToolsetName constant.Computer    `json:"toolset_name" default:"computer"`
+	Type        constant.ToolUse     `json:"type" default:"tool_use"`
+	// Which party invoked the tool call: the model directly, or a server tool on its
+	// behalf.
+	Caller BetaToolUseCallerUnion `json:"caller"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID          respjson.Field
+		Input       respjson.Field
+		Name        respjson.Field
+		ToolsetName respjson.Field
+		Type        respjson.Field
+		Caller      respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaComputerKeyToolUseBlock) RawJSON() string { return r.JSON.raw }
+func (r *BetaComputerKeyToolUseBlock) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// `left_click`'s config overrides.
+type BetaComputerLeftClickConfig struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading bool `json:"defer_loading" api:"nullable"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled bool `json:"enabled" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaComputerLeftClickConfig) RawJSON() string { return r.JSON.raw }
+func (r *BetaComputerLeftClickConfig) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaComputerLeftClickConfig to a
+// BetaComputerLeftClickConfigParam.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaComputerLeftClickConfigParam.Overrides()
+func (r BetaComputerLeftClickConfig) ToParam() BetaComputerLeftClickConfigParam {
+	return param.Override[BetaComputerLeftClickConfigParam](json.RawMessage(r.RawJSON()))
+}
+
+// `left_click`'s config overrides.
+type BetaComputerLeftClickConfigParam struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled param.Opt[bool] `json:"enabled,omitzero"`
+	paramObj
+}
+
+func (r BetaComputerLeftClickConfigParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaComputerLeftClickConfigParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaComputerLeftClickConfigParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// `left_click_drag`'s config overrides.
+type BetaComputerLeftClickDragConfig struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading bool `json:"defer_loading" api:"nullable"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled bool `json:"enabled" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaComputerLeftClickDragConfig) RawJSON() string { return r.JSON.raw }
+func (r *BetaComputerLeftClickDragConfig) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaComputerLeftClickDragConfig to a
+// BetaComputerLeftClickDragConfigParam.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaComputerLeftClickDragConfigParam.Overrides()
+func (r BetaComputerLeftClickDragConfig) ToParam() BetaComputerLeftClickDragConfigParam {
+	return param.Override[BetaComputerLeftClickDragConfigParam](json.RawMessage(r.RawJSON()))
+}
+
+// `left_click_drag`'s config overrides.
+type BetaComputerLeftClickDragConfigParam struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled param.Opt[bool] `json:"enabled,omitzero"`
+	paramObj
+}
+
+func (r BetaComputerLeftClickDragConfigParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaComputerLeftClickDragConfigParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaComputerLeftClickDragConfigParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Click and drag the cursor from `start_coordinate` to `coordinate`.
+type BetaComputerLeftClickDragInput struct {
+	// (x, y): x pixels from the left edge, y pixels from the top edge.
+	Coordinate []int64 `json:"coordinate" api:"required"`
+	// (x, y): x pixels from the left edge, y pixels from the top edge.
+	StartCoordinate []int64 `json:"start_coordinate" api:"required"`
+	// Optional key combination to hold down during this action (e.g. "ctrl", "shift",
+	// "ctrl+shift").
+	Text string `json:"text" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Coordinate      respjson.Field
+		StartCoordinate respjson.Field
+		Text            respjson.Field
+		ExtraFields     map[string]respjson.Field
+		raw             string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaComputerLeftClickDragInput) RawJSON() string { return r.JSON.raw }
+func (r *BetaComputerLeftClickDragInput) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaComputerLeftClickDragToolUseBlock struct {
+	ID string `json:"id" api:"required"`
+	// Click and drag the cursor from `start_coordinate` to `coordinate`.
+	Input       BetaComputerLeftClickDragInput `json:"input" api:"required"`
+	Name        constant.LeftClickDrag         `json:"name" default:"left_click_drag"`
+	ToolsetName constant.Computer              `json:"toolset_name" default:"computer"`
+	Type        constant.ToolUse               `json:"type" default:"tool_use"`
+	// Which party invoked the tool call: the model directly, or a server tool on its
+	// behalf.
+	Caller BetaToolUseCallerUnion `json:"caller"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID          respjson.Field
+		Input       respjson.Field
+		Name        respjson.Field
+		ToolsetName respjson.Field
+		Type        respjson.Field
+		Caller      respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaComputerLeftClickDragToolUseBlock) RawJSON() string { return r.JSON.raw }
+func (r *BetaComputerLeftClickDragToolUseBlock) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Click the left mouse button at the specified (x, y) pixel coordinate, or the
+// current cursor position if `coordinate` is omitted.
+type BetaComputerLeftClickInput struct {
+	// (x, y): x pixels from the left edge, y pixels from the top edge.
+	Coordinate []int64 `json:"coordinate" api:"nullable"`
+	// Optional key combination to hold down during this action (e.g. "ctrl", "shift",
+	// "ctrl+shift").
+	Text string `json:"text" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Coordinate  respjson.Field
+		Text        respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaComputerLeftClickInput) RawJSON() string { return r.JSON.raw }
+func (r *BetaComputerLeftClickInput) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaComputerLeftClickToolUseBlock struct {
+	ID string `json:"id" api:"required"`
+	// Click the left mouse button at the specified (x, y) pixel coordinate, or the
+	// current cursor position if `coordinate` is omitted.
+	Input       BetaComputerLeftClickInput `json:"input" api:"required"`
+	Name        constant.LeftClick         `json:"name" default:"left_click"`
+	ToolsetName constant.Computer          `json:"toolset_name" default:"computer"`
+	Type        constant.ToolUse           `json:"type" default:"tool_use"`
+	// Which party invoked the tool call: the model directly, or a server tool on its
+	// behalf.
+	Caller BetaToolUseCallerUnion `json:"caller"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID          respjson.Field
+		Input       respjson.Field
+		Name        respjson.Field
+		ToolsetName respjson.Field
+		Type        respjson.Field
+		Caller      respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaComputerLeftClickToolUseBlock) RawJSON() string { return r.JSON.raw }
+func (r *BetaComputerLeftClickToolUseBlock) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// `left_mouse_down`'s config overrides.
+type BetaComputerLeftMouseDownConfig struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading bool `json:"defer_loading" api:"nullable"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled bool `json:"enabled" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaComputerLeftMouseDownConfig) RawJSON() string { return r.JSON.raw }
+func (r *BetaComputerLeftMouseDownConfig) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaComputerLeftMouseDownConfig to a
+// BetaComputerLeftMouseDownConfigParam.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaComputerLeftMouseDownConfigParam.Overrides()
+func (r BetaComputerLeftMouseDownConfig) ToParam() BetaComputerLeftMouseDownConfigParam {
+	return param.Override[BetaComputerLeftMouseDownConfigParam](json.RawMessage(r.RawJSON()))
+}
+
+// `left_mouse_down`'s config overrides.
+type BetaComputerLeftMouseDownConfigParam struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled param.Opt[bool] `json:"enabled,omitzero"`
+	paramObj
+}
+
+func (r BetaComputerLeftMouseDownConfigParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaComputerLeftMouseDownConfigParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaComputerLeftMouseDownConfigParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Press and hold the left mouse button at the current cursor position.
+type BetaComputerLeftMouseDownInput struct {
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaComputerLeftMouseDownInput) RawJSON() string { return r.JSON.raw }
+func (r *BetaComputerLeftMouseDownInput) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaComputerLeftMouseDownToolUseBlock struct {
+	ID string `json:"id" api:"required"`
+	// Press and hold the left mouse button at the current cursor position.
+	Input       BetaComputerLeftMouseDownInput `json:"input" api:"required"`
+	Name        constant.LeftMouseDown         `json:"name" default:"left_mouse_down"`
+	ToolsetName constant.Computer              `json:"toolset_name" default:"computer"`
+	Type        constant.ToolUse               `json:"type" default:"tool_use"`
+	// Which party invoked the tool call: the model directly, or a server tool on its
+	// behalf.
+	Caller BetaToolUseCallerUnion `json:"caller"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID          respjson.Field
+		Input       respjson.Field
+		Name        respjson.Field
+		ToolsetName respjson.Field
+		Type        respjson.Field
+		Caller      respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaComputerLeftMouseDownToolUseBlock) RawJSON() string { return r.JSON.raw }
+func (r *BetaComputerLeftMouseDownToolUseBlock) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// `left_mouse_up`'s config overrides.
+type BetaComputerLeftMouseUpConfig struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading bool `json:"defer_loading" api:"nullable"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled bool `json:"enabled" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaComputerLeftMouseUpConfig) RawJSON() string { return r.JSON.raw }
+func (r *BetaComputerLeftMouseUpConfig) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaComputerLeftMouseUpConfig to a
+// BetaComputerLeftMouseUpConfigParam.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaComputerLeftMouseUpConfigParam.Overrides()
+func (r BetaComputerLeftMouseUpConfig) ToParam() BetaComputerLeftMouseUpConfigParam {
+	return param.Override[BetaComputerLeftMouseUpConfigParam](json.RawMessage(r.RawJSON()))
+}
+
+// `left_mouse_up`'s config overrides.
+type BetaComputerLeftMouseUpConfigParam struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled param.Opt[bool] `json:"enabled,omitzero"`
+	paramObj
+}
+
+func (r BetaComputerLeftMouseUpConfigParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaComputerLeftMouseUpConfigParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaComputerLeftMouseUpConfigParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Release the left mouse button.
+type BetaComputerLeftMouseUpInput struct {
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaComputerLeftMouseUpInput) RawJSON() string { return r.JSON.raw }
+func (r *BetaComputerLeftMouseUpInput) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaComputerLeftMouseUpToolUseBlock struct {
+	ID string `json:"id" api:"required"`
+	// Release the left mouse button.
+	Input       BetaComputerLeftMouseUpInput `json:"input" api:"required"`
+	Name        constant.LeftMouseUp         `json:"name" default:"left_mouse_up"`
+	ToolsetName constant.Computer            `json:"toolset_name" default:"computer"`
+	Type        constant.ToolUse             `json:"type" default:"tool_use"`
+	// Which party invoked the tool call: the model directly, or a server tool on its
+	// behalf.
+	Caller BetaToolUseCallerUnion `json:"caller"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID          respjson.Field
+		Input       respjson.Field
+		Name        respjson.Field
+		ToolsetName respjson.Field
+		Type        respjson.Field
+		Caller      respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaComputerLeftMouseUpToolUseBlock) RawJSON() string { return r.JSON.raw }
+func (r *BetaComputerLeftMouseUpToolUseBlock) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// `middle_click`'s config overrides.
+type BetaComputerMiddleClickConfig struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading bool `json:"defer_loading" api:"nullable"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled bool `json:"enabled" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaComputerMiddleClickConfig) RawJSON() string { return r.JSON.raw }
+func (r *BetaComputerMiddleClickConfig) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaComputerMiddleClickConfig to a
+// BetaComputerMiddleClickConfigParam.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaComputerMiddleClickConfigParam.Overrides()
+func (r BetaComputerMiddleClickConfig) ToParam() BetaComputerMiddleClickConfigParam {
+	return param.Override[BetaComputerMiddleClickConfigParam](json.RawMessage(r.RawJSON()))
+}
+
+// `middle_click`'s config overrides.
+type BetaComputerMiddleClickConfigParam struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled param.Opt[bool] `json:"enabled,omitzero"`
+	paramObj
+}
+
+func (r BetaComputerMiddleClickConfigParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaComputerMiddleClickConfigParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaComputerMiddleClickConfigParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Click the middle mouse button at the specified (x, y) pixel coordinate, or the
+// current cursor position if `coordinate` is omitted.
+type BetaComputerMiddleClickInput struct {
+	// (x, y): x pixels from the left edge, y pixels from the top edge.
+	Coordinate []int64 `json:"coordinate" api:"nullable"`
+	// Optional key combination to hold down during this action (e.g. "ctrl", "shift",
+	// "ctrl+shift").
+	Text string `json:"text" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Coordinate  respjson.Field
+		Text        respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaComputerMiddleClickInput) RawJSON() string { return r.JSON.raw }
+func (r *BetaComputerMiddleClickInput) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaComputerMiddleClickToolUseBlock struct {
+	ID string `json:"id" api:"required"`
+	// Click the middle mouse button at the specified (x, y) pixel coordinate, or the
+	// current cursor position if `coordinate` is omitted.
+	Input       BetaComputerMiddleClickInput `json:"input" api:"required"`
+	Name        constant.MiddleClick         `json:"name" default:"middle_click"`
+	ToolsetName constant.Computer            `json:"toolset_name" default:"computer"`
+	Type        constant.ToolUse             `json:"type" default:"tool_use"`
+	// Which party invoked the tool call: the model directly, or a server tool on its
+	// behalf.
+	Caller BetaToolUseCallerUnion `json:"caller"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID          respjson.Field
+		Input       respjson.Field
+		Name        respjson.Field
+		ToolsetName respjson.Field
+		Type        respjson.Field
+		Caller      respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaComputerMiddleClickToolUseBlock) RawJSON() string { return r.JSON.raw }
+func (r *BetaComputerMiddleClickToolUseBlock) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// `mouse_move`'s config overrides.
+type BetaComputerMouseMoveConfig struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading bool `json:"defer_loading" api:"nullable"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled bool `json:"enabled" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaComputerMouseMoveConfig) RawJSON() string { return r.JSON.raw }
+func (r *BetaComputerMouseMoveConfig) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaComputerMouseMoveConfig to a
+// BetaComputerMouseMoveConfigParam.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaComputerMouseMoveConfigParam.Overrides()
+func (r BetaComputerMouseMoveConfig) ToParam() BetaComputerMouseMoveConfigParam {
+	return param.Override[BetaComputerMouseMoveConfigParam](json.RawMessage(r.RawJSON()))
+}
+
+// `mouse_move`'s config overrides.
+type BetaComputerMouseMoveConfigParam struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled param.Opt[bool] `json:"enabled,omitzero"`
+	paramObj
+}
+
+func (r BetaComputerMouseMoveConfigParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaComputerMouseMoveConfigParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaComputerMouseMoveConfigParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Move the cursor to a specified (x, y) pixel coordinate. Use this ONLY to hover
+// without clicking; otherwise use a click action directly.
+type BetaComputerMouseMoveInput struct {
+	// (x, y): x pixels from the left edge, y pixels from the top edge.
+	Coordinate []int64 `json:"coordinate" api:"required"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Coordinate  respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaComputerMouseMoveInput) RawJSON() string { return r.JSON.raw }
+func (r *BetaComputerMouseMoveInput) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaComputerMouseMoveToolUseBlock struct {
+	ID string `json:"id" api:"required"`
+	// Move the cursor to a specified (x, y) pixel coordinate. Use this ONLY to hover
+	// without clicking; otherwise use a click action directly.
+	Input       BetaComputerMouseMoveInput `json:"input" api:"required"`
+	Name        constant.MouseMove         `json:"name" default:"mouse_move"`
+	ToolsetName constant.Computer          `json:"toolset_name" default:"computer"`
+	Type        constant.ToolUse           `json:"type" default:"tool_use"`
+	// Which party invoked the tool call: the model directly, or a server tool on its
+	// behalf.
+	Caller BetaToolUseCallerUnion `json:"caller"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID          respjson.Field
+		Input       respjson.Field
+		Name        respjson.Field
+		ToolsetName respjson.Field
+		Type        respjson.Field
+		Caller      respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaComputerMouseMoveToolUseBlock) RawJSON() string { return r.JSON.raw }
+func (r *BetaComputerMouseMoveToolUseBlock) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// `right_click`'s config overrides.
+type BetaComputerRightClickConfig struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading bool `json:"defer_loading" api:"nullable"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled bool `json:"enabled" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaComputerRightClickConfig) RawJSON() string { return r.JSON.raw }
+func (r *BetaComputerRightClickConfig) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaComputerRightClickConfig to a
+// BetaComputerRightClickConfigParam.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaComputerRightClickConfigParam.Overrides()
+func (r BetaComputerRightClickConfig) ToParam() BetaComputerRightClickConfigParam {
+	return param.Override[BetaComputerRightClickConfigParam](json.RawMessage(r.RawJSON()))
+}
+
+// `right_click`'s config overrides.
+type BetaComputerRightClickConfigParam struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled param.Opt[bool] `json:"enabled,omitzero"`
+	paramObj
+}
+
+func (r BetaComputerRightClickConfigParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaComputerRightClickConfigParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaComputerRightClickConfigParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Click the right mouse button at the specified (x, y) pixel coordinate, or the
+// current cursor position if `coordinate` is omitted.
+type BetaComputerRightClickInput struct {
+	// (x, y): x pixels from the left edge, y pixels from the top edge.
+	Coordinate []int64 `json:"coordinate" api:"nullable"`
+	// Optional key combination to hold down during this action (e.g. "ctrl", "shift",
+	// "ctrl+shift").
+	Text string `json:"text" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Coordinate  respjson.Field
+		Text        respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaComputerRightClickInput) RawJSON() string { return r.JSON.raw }
+func (r *BetaComputerRightClickInput) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaComputerRightClickToolUseBlock struct {
+	ID string `json:"id" api:"required"`
+	// Click the right mouse button at the specified (x, y) pixel coordinate, or the
+	// current cursor position if `coordinate` is omitted.
+	Input       BetaComputerRightClickInput `json:"input" api:"required"`
+	Name        constant.RightClick         `json:"name" default:"right_click"`
+	ToolsetName constant.Computer           `json:"toolset_name" default:"computer"`
+	Type        constant.ToolUse            `json:"type" default:"tool_use"`
+	// Which party invoked the tool call: the model directly, or a server tool on its
+	// behalf.
+	Caller BetaToolUseCallerUnion `json:"caller"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID          respjson.Field
+		Input       respjson.Field
+		Name        respjson.Field
+		ToolsetName respjson.Field
+		Type        respjson.Field
+		Caller      respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaComputerRightClickToolUseBlock) RawJSON() string { return r.JSON.raw }
+func (r *BetaComputerRightClickToolUseBlock) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// `screenshot`'s config overrides.
+type BetaComputerScreenshotConfig struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading bool `json:"defer_loading" api:"nullable"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled bool `json:"enabled" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaComputerScreenshotConfig) RawJSON() string { return r.JSON.raw }
+func (r *BetaComputerScreenshotConfig) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaComputerScreenshotConfig to a
+// BetaComputerScreenshotConfigParam.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaComputerScreenshotConfigParam.Overrides()
+func (r BetaComputerScreenshotConfig) ToParam() BetaComputerScreenshotConfigParam {
+	return param.Override[BetaComputerScreenshotConfigParam](json.RawMessage(r.RawJSON()))
+}
+
+// `screenshot`'s config overrides.
+type BetaComputerScreenshotConfigParam struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled param.Opt[bool] `json:"enabled,omitzero"`
+	paramObj
+}
+
+func (r BetaComputerScreenshotConfigParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaComputerScreenshotConfigParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaComputerScreenshotConfigParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Take a screenshot of the screen.
+type BetaComputerScreenshotInput struct {
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaComputerScreenshotInput) RawJSON() string { return r.JSON.raw }
+func (r *BetaComputerScreenshotInput) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaComputerScreenshotToolUseBlock struct {
+	ID string `json:"id" api:"required"`
+	// Take a screenshot of the screen.
+	Input       BetaComputerScreenshotInput `json:"input" api:"required"`
+	Name        constant.Screenshot         `json:"name" default:"screenshot"`
+	ToolsetName constant.Computer           `json:"toolset_name" default:"computer"`
+	Type        constant.ToolUse            `json:"type" default:"tool_use"`
+	// Which party invoked the tool call: the model directly, or a server tool on its
+	// behalf.
+	Caller BetaToolUseCallerUnion `json:"caller"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID          respjson.Field
+		Input       respjson.Field
+		Name        respjson.Field
+		ToolsetName respjson.Field
+		Type        respjson.Field
+		Caller      respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaComputerScreenshotToolUseBlock) RawJSON() string { return r.JSON.raw }
+func (r *BetaComputerScreenshotToolUseBlock) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// `scroll`'s config overrides.
+type BetaComputerScrollConfig struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading bool `json:"defer_loading" api:"nullable"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled bool `json:"enabled" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaComputerScrollConfig) RawJSON() string { return r.JSON.raw }
+func (r *BetaComputerScrollConfig) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaComputerScrollConfig to a
+// BetaComputerScrollConfigParam.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaComputerScrollConfigParam.Overrides()
+func (r BetaComputerScrollConfig) ToParam() BetaComputerScrollConfigParam {
+	return param.Override[BetaComputerScrollConfigParam](json.RawMessage(r.RawJSON()))
+}
+
+// `scroll`'s config overrides.
+type BetaComputerScrollConfigParam struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled param.Opt[bool] `json:"enabled,omitzero"`
+	paramObj
+}
+
+func (r BetaComputerScrollConfigParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaComputerScrollConfigParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaComputerScrollConfigParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaComputerScrollDirection string
+
+const (
+	BetaComputerScrollDirectionUp    BetaComputerScrollDirection = "up"
+	BetaComputerScrollDirectionDown  BetaComputerScrollDirection = "down"
+	BetaComputerScrollDirectionLeft  BetaComputerScrollDirection = "left"
+	BetaComputerScrollDirectionRight BetaComputerScrollDirection = "right"
+)
+
+// Scroll the screen at the specified (x, y) pixel coordinate, or the current
+// cursor position if `coordinate` is omitted. Do NOT use PageUp/PageDown to
+// scroll.
+type BetaComputerScrollInput struct {
+	// Number of 'clicks' of the scroll wheel.
+	ScrollAmount int64 `json:"scroll_amount" api:"required"`
+	// Any of "up", "down", "left", "right".
+	ScrollDirection BetaComputerScrollDirection `json:"scroll_direction" api:"required"`
+	// (x, y): x pixels from the left edge, y pixels from the top edge.
+	Coordinate []int64 `json:"coordinate" api:"nullable"`
+	// Optional key combination to hold down during this action (e.g. "ctrl", "shift",
+	// "ctrl+shift").
+	Text string `json:"text" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ScrollAmount    respjson.Field
+		ScrollDirection respjson.Field
+		Coordinate      respjson.Field
+		Text            respjson.Field
+		ExtraFields     map[string]respjson.Field
+		raw             string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaComputerScrollInput) RawJSON() string { return r.JSON.raw }
+func (r *BetaComputerScrollInput) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaComputerScrollToolUseBlock struct {
+	ID string `json:"id" api:"required"`
+	// Scroll the screen at the specified (x, y) pixel coordinate, or the current
+	// cursor position if `coordinate` is omitted. Do NOT use PageUp/PageDown to
+	// scroll.
+	Input       BetaComputerScrollInput `json:"input" api:"required"`
+	Name        constant.Scroll         `json:"name" default:"scroll"`
+	ToolsetName constant.Computer       `json:"toolset_name" default:"computer"`
+	Type        constant.ToolUse        `json:"type" default:"tool_use"`
+	// Which party invoked the tool call: the model directly, or a server tool on its
+	// behalf.
+	Caller BetaToolUseCallerUnion `json:"caller"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID          respjson.Field
+		Input       respjson.Field
+		Name        respjson.Field
+		ToolsetName respjson.Field
+		Type        respjson.Field
+		Caller      respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaComputerScrollToolUseBlock) RawJSON() string { return r.JSON.raw }
+func (r *BetaComputerScrollToolUseBlock) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// BetaComputerToolUseBlockUnion contains all possible properties and values from
+// [BetaComputerKeyToolUseBlock], [BetaComputerHoldKeyToolUseBlock],
+// [BetaComputerTypeToolUseBlock], [BetaComputerCursorPositionToolUseBlock],
+// [BetaComputerMouseMoveToolUseBlock], [BetaComputerLeftMouseDownToolUseBlock],
+// [BetaComputerLeftMouseUpToolUseBlock], [BetaComputerLeftClickToolUseBlock],
+// [BetaComputerLeftClickDragToolUseBlock], [BetaComputerRightClickToolUseBlock],
+// [BetaComputerMiddleClickToolUseBlock], [BetaComputerDoubleClickToolUseBlock],
+// [BetaComputerTripleClickToolUseBlock], [BetaComputerScrollToolUseBlock],
+// [BetaComputerWaitToolUseBlock], [BetaComputerScreenshotToolUseBlock],
+// [BetaComputerZoomToolUseBlock].
+//
+// Use the [BetaComputerToolUseBlockUnion.AsAny] method to switch on the variant.
+//
+// Use the methods beginning with 'As' to cast the union to one of its variants.
+type BetaComputerToolUseBlockUnion struct {
+	ID string `json:"id"`
+	// This field is a union of [BetaComputerKeyInput], [BetaComputerHoldKeyInput],
+	// [BetaComputerTypeInput], [BetaComputerCursorPositionInput],
+	// [BetaComputerMouseMoveInput], [BetaComputerLeftMouseDownInput],
+	// [BetaComputerLeftMouseUpInput], [BetaComputerLeftClickInput],
+	// [BetaComputerLeftClickDragInput], [BetaComputerRightClickInput],
+	// [BetaComputerMiddleClickInput], [BetaComputerDoubleClickInput],
+	// [BetaComputerTripleClickInput], [BetaComputerScrollInput],
+	// [BetaComputerWaitInput], [BetaComputerScreenshotInput], [BetaComputerZoomInput]
+	Input BetaComputerToolUseBlockUnionInput `json:"input"`
+	// Any of "key", "hold_key", "type", "cursor_position", "mouse_move",
+	// "left_mouse_down", "left_mouse_up", "left_click", "left_click_drag",
+	// "right_click", "middle_click", "double_click", "triple_click", "scroll", "wait",
+	// "screenshot", "zoom".
+	Name string `json:"name"`
+	// This field is from variant [BetaComputerKeyToolUseBlock].
+	ToolsetName constant.Computer `json:"toolset_name"`
+	// This field is from variant [BetaComputerKeyToolUseBlock].
+	Type constant.ToolUse `json:"type"`
+	// This field is from variant [BetaComputerKeyToolUseBlock].
+	Caller BetaToolUseCallerUnion `json:"caller"`
+	JSON   struct {
+		ID          respjson.Field
+		Input       respjson.Field
+		Name        respjson.Field
+		ToolsetName respjson.Field
+		Type        respjson.Field
+		Caller      respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// anyBetaComputerToolUseBlock is implemented by each variant of
+// [BetaComputerToolUseBlockUnion] to add type safety for the return type of
+// [BetaComputerToolUseBlockUnion.AsAny]
+type anyBetaComputerToolUseBlock interface {
+	implBetaComputerToolUseBlockUnion()
+}
+
+func (BetaComputerKeyToolUseBlock) implBetaComputerToolUseBlockUnion()            {}
+func (BetaComputerHoldKeyToolUseBlock) implBetaComputerToolUseBlockUnion()        {}
+func (BetaComputerTypeToolUseBlock) implBetaComputerToolUseBlockUnion()           {}
+func (BetaComputerCursorPositionToolUseBlock) implBetaComputerToolUseBlockUnion() {}
+func (BetaComputerMouseMoveToolUseBlock) implBetaComputerToolUseBlockUnion()      {}
+func (BetaComputerLeftMouseDownToolUseBlock) implBetaComputerToolUseBlockUnion()  {}
+func (BetaComputerLeftMouseUpToolUseBlock) implBetaComputerToolUseBlockUnion()    {}
+func (BetaComputerLeftClickToolUseBlock) implBetaComputerToolUseBlockUnion()      {}
+func (BetaComputerLeftClickDragToolUseBlock) implBetaComputerToolUseBlockUnion()  {}
+func (BetaComputerRightClickToolUseBlock) implBetaComputerToolUseBlockUnion()     {}
+func (BetaComputerMiddleClickToolUseBlock) implBetaComputerToolUseBlockUnion()    {}
+func (BetaComputerDoubleClickToolUseBlock) implBetaComputerToolUseBlockUnion()    {}
+func (BetaComputerTripleClickToolUseBlock) implBetaComputerToolUseBlockUnion()    {}
+func (BetaComputerScrollToolUseBlock) implBetaComputerToolUseBlockUnion()         {}
+func (BetaComputerWaitToolUseBlock) implBetaComputerToolUseBlockUnion()           {}
+func (BetaComputerScreenshotToolUseBlock) implBetaComputerToolUseBlockUnion()     {}
+func (BetaComputerZoomToolUseBlock) implBetaComputerToolUseBlockUnion()           {}
+
+// Use the following switch statement to find the correct variant
+//
+//	switch variant := BetaComputerToolUseBlockUnion.AsAny().(type) {
+//	case anthropic.BetaComputerKeyToolUseBlock:
+//	case anthropic.BetaComputerHoldKeyToolUseBlock:
+//	case anthropic.BetaComputerTypeToolUseBlock:
+//	case anthropic.BetaComputerCursorPositionToolUseBlock:
+//	case anthropic.BetaComputerMouseMoveToolUseBlock:
+//	case anthropic.BetaComputerLeftMouseDownToolUseBlock:
+//	case anthropic.BetaComputerLeftMouseUpToolUseBlock:
+//	case anthropic.BetaComputerLeftClickToolUseBlock:
+//	case anthropic.BetaComputerLeftClickDragToolUseBlock:
+//	case anthropic.BetaComputerRightClickToolUseBlock:
+//	case anthropic.BetaComputerMiddleClickToolUseBlock:
+//	case anthropic.BetaComputerDoubleClickToolUseBlock:
+//	case anthropic.BetaComputerTripleClickToolUseBlock:
+//	case anthropic.BetaComputerScrollToolUseBlock:
+//	case anthropic.BetaComputerWaitToolUseBlock:
+//	case anthropic.BetaComputerScreenshotToolUseBlock:
+//	case anthropic.BetaComputerZoomToolUseBlock:
+//	default:
+//	  fmt.Errorf("no variant present")
+//	}
+func (u BetaComputerToolUseBlockUnion) AsAny() anyBetaComputerToolUseBlock {
+	switch u.Name {
+	case "key":
+		return u.AsKey()
+	case "hold_key":
+		return u.AsHoldKey()
+	case "type":
+		return u.AsType()
+	case "cursor_position":
+		return u.AsCursorPosition()
+	case "mouse_move":
+		return u.AsMouseMove()
+	case "left_mouse_down":
+		return u.AsLeftMouseDown()
+	case "left_mouse_up":
+		return u.AsLeftMouseUp()
+	case "left_click":
+		return u.AsLeftClick()
+	case "left_click_drag":
+		return u.AsLeftClickDrag()
+	case "right_click":
+		return u.AsRightClick()
+	case "middle_click":
+		return u.AsMiddleClick()
+	case "double_click":
+		return u.AsDoubleClick()
+	case "triple_click":
+		return u.AsTripleClick()
+	case "scroll":
+		return u.AsScroll()
+	case "wait":
+		return u.AsWait()
+	case "screenshot":
+		return u.AsScreenshot()
+	case "zoom":
+		return u.AsZoom()
+	}
+	return nil
+}
+
+func (u BetaComputerToolUseBlockUnion) AsKey() (v BetaComputerKeyToolUseBlock) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaComputerToolUseBlockUnion) AsHoldKey() (v BetaComputerHoldKeyToolUseBlock) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaComputerToolUseBlockUnion) AsType() (v BetaComputerTypeToolUseBlock) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaComputerToolUseBlockUnion) AsCursorPosition() (v BetaComputerCursorPositionToolUseBlock) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaComputerToolUseBlockUnion) AsMouseMove() (v BetaComputerMouseMoveToolUseBlock) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaComputerToolUseBlockUnion) AsLeftMouseDown() (v BetaComputerLeftMouseDownToolUseBlock) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaComputerToolUseBlockUnion) AsLeftMouseUp() (v BetaComputerLeftMouseUpToolUseBlock) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaComputerToolUseBlockUnion) AsLeftClick() (v BetaComputerLeftClickToolUseBlock) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaComputerToolUseBlockUnion) AsLeftClickDrag() (v BetaComputerLeftClickDragToolUseBlock) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaComputerToolUseBlockUnion) AsRightClick() (v BetaComputerRightClickToolUseBlock) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaComputerToolUseBlockUnion) AsMiddleClick() (v BetaComputerMiddleClickToolUseBlock) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaComputerToolUseBlockUnion) AsDoubleClick() (v BetaComputerDoubleClickToolUseBlock) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaComputerToolUseBlockUnion) AsTripleClick() (v BetaComputerTripleClickToolUseBlock) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaComputerToolUseBlockUnion) AsScroll() (v BetaComputerScrollToolUseBlock) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaComputerToolUseBlockUnion) AsWait() (v BetaComputerWaitToolUseBlock) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaComputerToolUseBlockUnion) AsScreenshot() (v BetaComputerScreenshotToolUseBlock) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaComputerToolUseBlockUnion) AsZoom() (v BetaComputerZoomToolUseBlock) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+// Returns the unmodified JSON received from the API
+func (u BetaComputerToolUseBlockUnion) RawJSON() string { return u.JSON.raw }
+
+func (r *BetaComputerToolUseBlockUnion) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// BetaComputerToolUseBlockUnionInput is an implicit subunion of
+// [BetaComputerToolUseBlockUnion]. BetaComputerToolUseBlockUnionInput provides
+// convenient access to the sub-properties of the union.
+//
+// For type safety it is recommended to directly use a variant of the
+// [BetaComputerToolUseBlockUnion].
+type BetaComputerToolUseBlockUnionInput struct {
+	Text string `json:"text"`
+	// This field is from variant [BetaComputerKeyInput].
+	Repeat     int64   `json:"repeat"`
+	Duration   int64   `json:"duration"`
+	Coordinate []int64 `json:"coordinate"`
+	// This field is from variant [BetaComputerLeftClickDragInput].
+	StartCoordinate []int64 `json:"start_coordinate"`
+	// This field is from variant [BetaComputerScrollInput].
+	ScrollAmount int64 `json:"scroll_amount"`
+	// This field is from variant [BetaComputerScrollInput].
+	ScrollDirection BetaComputerScrollDirection `json:"scroll_direction"`
+	// This field is from variant [BetaComputerZoomInput].
+	Region []int64 `json:"region"`
+	JSON   struct {
+		Text            respjson.Field
+		Repeat          respjson.Field
+		Duration        respjson.Field
+		Coordinate      respjson.Field
+		StartCoordinate respjson.Field
+		ScrollAmount    respjson.Field
+		ScrollDirection respjson.Field
+		Region          respjson.Field
+		raw             string
+	} `json:"-"`
+}
+
+func (r *BetaComputerToolUseBlockUnionInput) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// The computer toolset: a single `tools[]` entry (carrying no `name`) that
+// declares the computer tool family. The model is served the family's tool with
+// any members disabled via `configs` removed from its schema. Every member is
+// enabled by default, zoom included. The single-tool options `display_number` and
+// `enable_zoom` are not fields of a toolset entry — it carries only `type`,
+// `configs`, and `cache_control`; zoom is controlled via `configs.zoom.enabled`.
+type BetaComputerToolset20260801 struct {
+	Type constant.ComputerToolset20260801 `json:"type" default:"computer_toolset_20260801"`
+	// Create a cache control breakpoint at this content block.
+	CacheControl BetaCacheControlEphemeral `json:"cache_control" api:"nullable"`
+	// Sparse per-member overrides, keyed by member name. Absent, null, and {} are
+	// equivalent; a member's defaults apply wherever its key is absent.
+	Configs BetaComputerToolsetConfigs `json:"configs" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Type         respjson.Field
+		CacheControl respjson.Field
+		Configs      respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaComputerToolset20260801) RawJSON() string { return r.JSON.raw }
+func (r *BetaComputerToolset20260801) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaComputerToolset20260801 to a
+// BetaComputerToolset20260801Param.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaComputerToolset20260801Param.Overrides()
+func (r BetaComputerToolset20260801) ToParam() BetaComputerToolset20260801Param {
+	return param.Override[BetaComputerToolset20260801Param](json.RawMessage(r.RawJSON()))
+}
+
+// The computer toolset: a single `tools[]` entry (carrying no `name`) that
+// declares the computer tool family. The model is served the family's tool with
+// any members disabled via `configs` removed from its schema. Every member is
+// enabled by default, zoom included. The single-tool options `display_number` and
+// `enable_zoom` are not fields of a toolset entry — it carries only `type`,
+// `configs`, and `cache_control`; zoom is controlled via `configs.zoom.enabled`.
+//
+// The property Type is required.
+type BetaComputerToolset20260801Param struct {
+	// Create a cache control breakpoint at this content block.
+	CacheControl BetaCacheControlEphemeralParam `json:"cache_control,omitzero"`
+	// Sparse per-member overrides, keyed by member name. Absent, null, and {} are
+	// equivalent; a member's defaults apply wherever its key is absent.
+	Configs BetaComputerToolsetConfigsParam `json:"configs,omitzero"`
+	// This field can be elided, and will marshal its zero value as
+	// "computer_toolset_20260801".
+	Type constant.ComputerToolset20260801 `json:"type" default:"computer_toolset_20260801"`
+	paramObj
+}
+
+func (r BetaComputerToolset20260801Param) MarshalJSON() (data []byte, err error) {
+	type shadow BetaComputerToolset20260801Param
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaComputerToolset20260801Param) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Per-member configuration for `computer_toolset_20260801`: one optional field per
+// member tool, keyed by the member name — the same name the member's `tool_use`
+// blocks carry. Every member is an accepted key, and a member's defaults apply
+// wherever its key is absent. Unknown keys are rejected: the field set is this
+// toolset version's complete member set.
+type BetaComputerToolsetConfigs struct {
+	// `cursor_position`'s config overrides.
+	CursorPosition BetaComputerCursorPositionConfig `json:"cursor_position" api:"nullable"`
+	// `double_click`'s config overrides.
+	DoubleClick BetaComputerDoubleClickConfig `json:"double_click" api:"nullable"`
+	// `hold_key`'s config overrides.
+	HoldKey BetaComputerHoldKeyConfig `json:"hold_key" api:"nullable"`
+	// `key`'s config overrides.
+	Key BetaComputerKeyConfig `json:"key" api:"nullable"`
+	// `left_click`'s config overrides.
+	LeftClick BetaComputerLeftClickConfig `json:"left_click" api:"nullable"`
+	// `left_click_drag`'s config overrides.
+	LeftClickDrag BetaComputerLeftClickDragConfig `json:"left_click_drag" api:"nullable"`
+	// `left_mouse_down`'s config overrides.
+	LeftMouseDown BetaComputerLeftMouseDownConfig `json:"left_mouse_down" api:"nullable"`
+	// `left_mouse_up`'s config overrides.
+	LeftMouseUp BetaComputerLeftMouseUpConfig `json:"left_mouse_up" api:"nullable"`
+	// `middle_click`'s config overrides.
+	MiddleClick BetaComputerMiddleClickConfig `json:"middle_click" api:"nullable"`
+	// `mouse_move`'s config overrides.
+	MouseMove BetaComputerMouseMoveConfig `json:"mouse_move" api:"nullable"`
+	// `right_click`'s config overrides.
+	RightClick BetaComputerRightClickConfig `json:"right_click" api:"nullable"`
+	// `screenshot`'s config overrides.
+	Screenshot BetaComputerScreenshotConfig `json:"screenshot" api:"nullable"`
+	// `scroll`'s config overrides.
+	Scroll BetaComputerScrollConfig `json:"scroll" api:"nullable"`
+	// `triple_click`'s config overrides.
+	TripleClick BetaComputerTripleClickConfig `json:"triple_click" api:"nullable"`
+	// `type`'s config overrides.
+	Type BetaComputerTypeConfig `json:"type" api:"nullable"`
+	// `wait`'s config overrides.
+	Wait BetaComputerWaitConfig `json:"wait" api:"nullable"`
+	// `zoom`'s config overrides.
+	Zoom BetaComputerZoomConfig `json:"zoom" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		CursorPosition respjson.Field
+		DoubleClick    respjson.Field
+		HoldKey        respjson.Field
+		Key            respjson.Field
+		LeftClick      respjson.Field
+		LeftClickDrag  respjson.Field
+		LeftMouseDown  respjson.Field
+		LeftMouseUp    respjson.Field
+		MiddleClick    respjson.Field
+		MouseMove      respjson.Field
+		RightClick     respjson.Field
+		Screenshot     respjson.Field
+		Scroll         respjson.Field
+		TripleClick    respjson.Field
+		Type           respjson.Field
+		Wait           respjson.Field
+		Zoom           respjson.Field
+		ExtraFields    map[string]respjson.Field
+		raw            string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaComputerToolsetConfigs) RawJSON() string { return r.JSON.raw }
+func (r *BetaComputerToolsetConfigs) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaComputerToolsetConfigs to a
+// BetaComputerToolsetConfigsParam.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaComputerToolsetConfigsParam.Overrides()
+func (r BetaComputerToolsetConfigs) ToParam() BetaComputerToolsetConfigsParam {
+	return param.Override[BetaComputerToolsetConfigsParam](json.RawMessage(r.RawJSON()))
+}
+
+// Per-member configuration for `computer_toolset_20260801`: one optional field per
+// member tool, keyed by the member name — the same name the member's `tool_use`
+// blocks carry. Every member is an accepted key, and a member's defaults apply
+// wherever its key is absent. Unknown keys are rejected: the field set is this
+// toolset version's complete member set.
+type BetaComputerToolsetConfigsParam struct {
+	// `cursor_position`'s config overrides.
+	CursorPosition BetaComputerCursorPositionConfigParam `json:"cursor_position,omitzero"`
+	// `double_click`'s config overrides.
+	DoubleClick BetaComputerDoubleClickConfigParam `json:"double_click,omitzero"`
+	// `hold_key`'s config overrides.
+	HoldKey BetaComputerHoldKeyConfigParam `json:"hold_key,omitzero"`
+	// `key`'s config overrides.
+	Key BetaComputerKeyConfigParam `json:"key,omitzero"`
+	// `left_click`'s config overrides.
+	LeftClick BetaComputerLeftClickConfigParam `json:"left_click,omitzero"`
+	// `left_click_drag`'s config overrides.
+	LeftClickDrag BetaComputerLeftClickDragConfigParam `json:"left_click_drag,omitzero"`
+	// `left_mouse_down`'s config overrides.
+	LeftMouseDown BetaComputerLeftMouseDownConfigParam `json:"left_mouse_down,omitzero"`
+	// `left_mouse_up`'s config overrides.
+	LeftMouseUp BetaComputerLeftMouseUpConfigParam `json:"left_mouse_up,omitzero"`
+	// `middle_click`'s config overrides.
+	MiddleClick BetaComputerMiddleClickConfigParam `json:"middle_click,omitzero"`
+	// `mouse_move`'s config overrides.
+	MouseMove BetaComputerMouseMoveConfigParam `json:"mouse_move,omitzero"`
+	// `right_click`'s config overrides.
+	RightClick BetaComputerRightClickConfigParam `json:"right_click,omitzero"`
+	// `screenshot`'s config overrides.
+	Screenshot BetaComputerScreenshotConfigParam `json:"screenshot,omitzero"`
+	// `scroll`'s config overrides.
+	Scroll BetaComputerScrollConfigParam `json:"scroll,omitzero"`
+	// `triple_click`'s config overrides.
+	TripleClick BetaComputerTripleClickConfigParam `json:"triple_click,omitzero"`
+	// `type`'s config overrides.
+	Type BetaComputerTypeConfigParam `json:"type,omitzero"`
+	// `wait`'s config overrides.
+	Wait BetaComputerWaitConfigParam `json:"wait,omitzero"`
+	// `zoom`'s config overrides.
+	Zoom BetaComputerZoomConfigParam `json:"zoom,omitzero"`
+	paramObj
+}
+
+func (r BetaComputerToolsetConfigsParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaComputerToolsetConfigsParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaComputerToolsetConfigsParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// `triple_click`'s config overrides.
+type BetaComputerTripleClickConfig struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading bool `json:"defer_loading" api:"nullable"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled bool `json:"enabled" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaComputerTripleClickConfig) RawJSON() string { return r.JSON.raw }
+func (r *BetaComputerTripleClickConfig) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaComputerTripleClickConfig to a
+// BetaComputerTripleClickConfigParam.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaComputerTripleClickConfigParam.Overrides()
+func (r BetaComputerTripleClickConfig) ToParam() BetaComputerTripleClickConfigParam {
+	return param.Override[BetaComputerTripleClickConfigParam](json.RawMessage(r.RawJSON()))
+}
+
+// `triple_click`'s config overrides.
+type BetaComputerTripleClickConfigParam struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled param.Opt[bool] `json:"enabled,omitzero"`
+	paramObj
+}
+
+func (r BetaComputerTripleClickConfigParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaComputerTripleClickConfigParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaComputerTripleClickConfigParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Triple-click the left mouse button at the specified (x, y) pixel coordinate, or
+// the current cursor position if `coordinate` is omitted.
+type BetaComputerTripleClickInput struct {
+	// (x, y): x pixels from the left edge, y pixels from the top edge.
+	Coordinate []int64 `json:"coordinate" api:"nullable"`
+	// Optional key combination to hold down during this action (e.g. "ctrl", "shift",
+	// "ctrl+shift").
+	Text string `json:"text" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Coordinate  respjson.Field
+		Text        respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaComputerTripleClickInput) RawJSON() string { return r.JSON.raw }
+func (r *BetaComputerTripleClickInput) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaComputerTripleClickToolUseBlock struct {
+	ID string `json:"id" api:"required"`
+	// Triple-click the left mouse button at the specified (x, y) pixel coordinate, or
+	// the current cursor position if `coordinate` is omitted.
+	Input       BetaComputerTripleClickInput `json:"input" api:"required"`
+	Name        constant.TripleClick         `json:"name" default:"triple_click"`
+	ToolsetName constant.Computer            `json:"toolset_name" default:"computer"`
+	Type        constant.ToolUse             `json:"type" default:"tool_use"`
+	// Which party invoked the tool call: the model directly, or a server tool on its
+	// behalf.
+	Caller BetaToolUseCallerUnion `json:"caller"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID          respjson.Field
+		Input       respjson.Field
+		Name        respjson.Field
+		ToolsetName respjson.Field
+		Type        respjson.Field
+		Caller      respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaComputerTripleClickToolUseBlock) RawJSON() string { return r.JSON.raw }
+func (r *BetaComputerTripleClickToolUseBlock) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// `type`'s config overrides.
+type BetaComputerTypeConfig struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading bool `json:"defer_loading" api:"nullable"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled bool `json:"enabled" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaComputerTypeConfig) RawJSON() string { return r.JSON.raw }
+func (r *BetaComputerTypeConfig) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaComputerTypeConfig to a BetaComputerTypeConfigParam.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaComputerTypeConfigParam.Overrides()
+func (r BetaComputerTypeConfig) ToParam() BetaComputerTypeConfigParam {
+	return param.Override[BetaComputerTypeConfigParam](json.RawMessage(r.RawJSON()))
+}
+
+// `type`'s config overrides.
+type BetaComputerTypeConfigParam struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled param.Opt[bool] `json:"enabled,omitzero"`
+	paramObj
+}
+
+func (r BetaComputerTypeConfigParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaComputerTypeConfigParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaComputerTypeConfigParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Type a string of text on the keyboard.
+type BetaComputerTypeInput struct {
+	// The text to type.
+	Text string `json:"text" api:"required"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Text        respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaComputerTypeInput) RawJSON() string { return r.JSON.raw }
+func (r *BetaComputerTypeInput) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaComputerTypeToolUseBlock struct {
+	ID string `json:"id" api:"required"`
+	// Type a string of text on the keyboard.
+	Input       BetaComputerTypeInput `json:"input" api:"required"`
+	Name        constant.Type         `json:"name" default:"type"`
+	ToolsetName constant.Computer     `json:"toolset_name" default:"computer"`
+	Type        constant.ToolUse      `json:"type" default:"tool_use"`
+	// Which party invoked the tool call: the model directly, or a server tool on its
+	// behalf.
+	Caller BetaToolUseCallerUnion `json:"caller"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID          respjson.Field
+		Input       respjson.Field
+		Name        respjson.Field
+		ToolsetName respjson.Field
+		Type        respjson.Field
+		Caller      respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaComputerTypeToolUseBlock) RawJSON() string { return r.JSON.raw }
+func (r *BetaComputerTypeToolUseBlock) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// `wait`'s config overrides.
+type BetaComputerWaitConfig struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading bool `json:"defer_loading" api:"nullable"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled bool `json:"enabled" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaComputerWaitConfig) RawJSON() string { return r.JSON.raw }
+func (r *BetaComputerWaitConfig) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaComputerWaitConfig to a BetaComputerWaitConfigParam.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaComputerWaitConfigParam.Overrides()
+func (r BetaComputerWaitConfig) ToParam() BetaComputerWaitConfigParam {
+	return param.Override[BetaComputerWaitConfigParam](json.RawMessage(r.RawJSON()))
+}
+
+// `wait`'s config overrides.
+type BetaComputerWaitConfigParam struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled param.Opt[bool] `json:"enabled,omitzero"`
+	paramObj
+}
+
+func (r BetaComputerWaitConfigParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaComputerWaitConfigParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaComputerWaitConfigParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Wait for a specified duration.
+type BetaComputerWaitInput struct {
+	// Duration to wait, in seconds.
+	Duration int64 `json:"duration" api:"required"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Duration    respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaComputerWaitInput) RawJSON() string { return r.JSON.raw }
+func (r *BetaComputerWaitInput) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaComputerWaitToolUseBlock struct {
+	ID string `json:"id" api:"required"`
+	// Wait for a specified duration.
+	Input       BetaComputerWaitInput `json:"input" api:"required"`
+	Name        constant.Wait         `json:"name" default:"wait"`
+	ToolsetName constant.Computer     `json:"toolset_name" default:"computer"`
+	Type        constant.ToolUse      `json:"type" default:"tool_use"`
+	// Which party invoked the tool call: the model directly, or a server tool on its
+	// behalf.
+	Caller BetaToolUseCallerUnion `json:"caller"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID          respjson.Field
+		Input       respjson.Field
+		Name        respjson.Field
+		ToolsetName respjson.Field
+		Type        respjson.Field
+		Caller      respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaComputerWaitToolUseBlock) RawJSON() string { return r.JSON.raw }
+func (r *BetaComputerWaitToolUseBlock) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// `zoom`'s config overrides.
+type BetaComputerZoomConfig struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading bool `json:"defer_loading" api:"nullable"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled bool `json:"enabled" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaComputerZoomConfig) RawJSON() string { return r.JSON.raw }
+func (r *BetaComputerZoomConfig) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaComputerZoomConfig to a BetaComputerZoomConfigParam.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaComputerZoomConfigParam.Overrides()
+func (r BetaComputerZoomConfig) ToParam() BetaComputerZoomConfigParam {
+	return param.Override[BetaComputerZoomConfigParam](json.RawMessage(r.RawJSON()))
+}
+
+// `zoom`'s config overrides.
+type BetaComputerZoomConfigParam struct {
+	// Defer loading for this member. Must resolve to the same value on every enabled
+	// member of the toolset.
+	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
+	// Whether this member is offered to the model. Default is per member, per the
+	// toolset's documentation. A member whose enabled resolves false is withheld from
+	// the served schema.
+	Enabled param.Opt[bool] `json:"enabled,omitzero"`
+	paramObj
+}
+
+func (r BetaComputerZoomConfigParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaComputerZoomConfigParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaComputerZoomConfigParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Take a screenshot of a rectangular region. Region coordinates are in the
+// full-screenshot space (not physical display pixels). The crop is scaled up to
+// fill the image budget so fine details become legible.
+type BetaComputerZoomInput struct {
+	// (x0, y0, x1, y1): The region to capture.
+	Region []int64 `json:"region" api:"required"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Region      respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaComputerZoomInput) RawJSON() string { return r.JSON.raw }
+func (r *BetaComputerZoomInput) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaComputerZoomToolUseBlock struct {
+	ID string `json:"id" api:"required"`
+	// Take a screenshot of a rectangular region. Region coordinates are in the
+	// full-screenshot space (not physical display pixels). The crop is scaled up to
+	// fill the image budget so fine details become legible.
+	Input       BetaComputerZoomInput `json:"input" api:"required"`
+	Name        constant.Zoom         `json:"name" default:"zoom"`
+	ToolsetName constant.Computer     `json:"toolset_name" default:"computer"`
+	Type        constant.ToolUse      `json:"type" default:"tool_use"`
+	// Which party invoked the tool call: the model directly, or a server tool on its
+	// behalf.
+	Caller BetaToolUseCallerUnion `json:"caller"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ID          respjson.Field
+		Input       respjson.Field
+		Name        respjson.Field
+		ToolsetName respjson.Field
+		Type        respjson.Field
+		Caller      respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaComputerZoomToolUseBlock) RawJSON() string { return r.JSON.raw }
+func (r *BetaComputerZoomToolUseBlock) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
 // Information about the container used in the request (for the code execution
 // tool)
 type BetaContainer struct {
 	// Identifier for the container used in this request
-	ID string `json:"id,required"`
+	ID string `json:"id" api:"required"`
 	// The time at which the container will expire.
-	ExpiresAt time.Time `json:"expires_at,required" format:"date-time"`
+	ExpiresAt time.Time `json:"expires_at" api:"required" format:"date-time"`
 	// Skills loaded in the container
-	Skills []BetaSkill `json:"skills,required"`
+	Skills []BetaContainerSkill `json:"skills" api:"required"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		ID          respjson.Field
@@ -2028,10 +9893,44 @@ func (r *BetaContainerParams) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
+// A skill that was loaded in a container (response model).
+type BetaContainerSkill struct {
+	// Skill ID
+	SkillID string `json:"skill_id" api:"required"`
+	// Type of skill - either 'anthropic' (built-in) or 'custom' (user-defined)
+	//
+	// Any of "anthropic", "custom".
+	Type BetaContainerSkillType `json:"type" api:"required"`
+	// The resolved version: a skill version ID for custom skills.
+	Version string `json:"version" api:"required"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		SkillID     respjson.Field
+		Type        respjson.Field
+		Version     respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaContainerSkill) RawJSON() string { return r.JSON.raw }
+func (r *BetaContainerSkill) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Type of skill - either 'anthropic' (built-in) or 'custom' (user-defined)
+type BetaContainerSkillType string
+
+const (
+	BetaContainerSkillTypeAnthropic BetaContainerSkillType = "anthropic"
+	BetaContainerSkillTypeCustom    BetaContainerSkillType = "custom"
+)
+
 // Response model for a file uploaded to the container.
 type BetaContainerUploadBlock struct {
-	FileID string                   `json:"file_id,required"`
-	Type   constant.ContainerUpload `json:"type,required"`
+	FileID string                   `json:"file_id" api:"required"`
+	Type   constant.ContainerUpload `json:"type" default:"container_upload"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		FileID      respjson.Field
@@ -2052,11 +9951,11 @@ func (r *BetaContainerUploadBlock) UnmarshalJSON(data []byte) error {
 //
 // The properties FileID, Type are required.
 type BetaContainerUploadBlockParam struct {
-	FileID string `json:"file_id,required"`
+	FileID string `json:"file_id" api:"required"`
 	// Create a cache control breakpoint at this content block.
 	CacheControl BetaCacheControlEphemeralParam `json:"cache_control,omitzero"`
 	// This field can be elided, and will marshal its zero value as "container_upload".
-	Type constant.ContainerUpload `json:"type,required"`
+	Type constant.ContainerUpload `json:"type" default:"container_upload"`
 	paramObj
 }
 
@@ -2071,11 +9970,11 @@ func (r *BetaContainerUploadBlockParam) UnmarshalJSON(data []byte) error {
 // BetaContentBlockUnion contains all possible properties and values from
 // [BetaTextBlock], [BetaThinkingBlock], [BetaRedactedThinkingBlock],
 // [BetaToolUseBlock], [BetaServerToolUseBlock], [BetaWebSearchToolResultBlock],
-// [BetaWebFetchToolResultBlock], [BetaCodeExecutionToolResultBlock],
-// [BetaBashCodeExecutionToolResultBlock],
+// [BetaWebFetchToolResultBlock], [BetaAdvisorToolResultBlock],
+// [BetaCodeExecutionToolResultBlock], [BetaBashCodeExecutionToolResultBlock],
 // [BetaTextEditorCodeExecutionToolResultBlock], [BetaToolSearchToolResultBlock],
 // [BetaMCPToolUseBlock], [BetaMCPToolResultBlock], [BetaContainerUploadBlock],
-// [BetaCompactionBlock].
+// [BetaCompactionBlock], [BetaFallbackBlock], [BetaMCPToolListingBlock].
 //
 // Use the [BetaContentBlockUnion.AsAny] method to switch on the variant.
 //
@@ -2086,12 +9985,12 @@ type BetaContentBlockUnion struct {
 	// This field is from variant [BetaTextBlock].
 	Text string `json:"text"`
 	// Any of "text", "thinking", "redacted_thinking", "tool_use", "server_tool_use",
-	// "web_search_tool_result", "web_fetch_tool_result", "code_execution_tool_result",
-	// "bash_code_execution_tool_result", "text_editor_code_execution_tool_result",
-	// "tool_search_tool_result", "mcp_tool_use", "mcp_tool_result",
-	// "container_upload", "compaction".
-	Type string `json:"type"`
-	// This field is from variant [BetaThinkingBlock].
+	// "web_search_tool_result", "web_fetch_tool_result", "advisor_tool_result",
+	// "code_execution_tool_result", "bash_code_execution_tool_result",
+	// "text_editor_code_execution_tool_result", "tool_search_tool_result",
+	// "mcp_tool_use", "mcp_tool_result", "container_upload", "compaction", "fallback",
+	// "mcp_tool_listing".
+	Type      string `json:"type"`
 	Signature string `json:"signature"`
 	// This field is from variant [BetaThinkingBlock].
 	Thinking string `json:"thinking"`
@@ -2105,8 +10004,11 @@ type BetaContentBlockUnion struct {
 	// [BetaServerToolUseBlockCallerUnion], [BetaWebSearchToolResultBlockCallerUnion],
 	// [BetaWebFetchToolResultBlockCallerUnion]
 	Caller BetaContentBlockUnionCaller `json:"caller"`
+	// This field is from variant [BetaToolUseBlock].
+	ToolsetName string `json:"toolset_name"`
 	// This field is a union of [BetaWebSearchToolResultBlockContentUnion],
 	// [BetaWebFetchToolResultBlockContentUnion],
+	// [BetaAdvisorToolResultBlockContentUnion],
 	// [BetaCodeExecutionToolResultBlockContentUnion],
 	// [BetaBashCodeExecutionToolResultBlockContentUnion],
 	// [BetaTextEditorCodeExecutionToolResultBlockContentUnion],
@@ -2120,23 +10022,45 @@ type BetaContentBlockUnion struct {
 	IsError bool `json:"is_error"`
 	// This field is from variant [BetaContainerUploadBlock].
 	FileID string `json:"file_id"`
-	JSON   struct {
-		Citations  respjson.Field
-		Text       respjson.Field
-		Type       respjson.Field
-		Signature  respjson.Field
-		Thinking   respjson.Field
-		Data       respjson.Field
-		ID         respjson.Field
-		Input      respjson.Field
-		Name       respjson.Field
-		Caller     respjson.Field
-		Content    respjson.Field
-		ToolUseID  respjson.Field
-		ServerName respjson.Field
-		IsError    respjson.Field
-		FileID     respjson.Field
-		raw        string
+	// This field is from variant [BetaCompactionBlock].
+	EncryptedContent string `json:"encrypted_content"`
+	// This field is from variant [BetaCompactionBlock].
+	ToolChanges []BetaCompactionBlockToolChangeUnion `json:"tool_changes"`
+	// This field is from variant [BetaFallbackBlock].
+	From BetaFallbackInfo `json:"from"`
+	// This field is from variant [BetaFallbackBlock].
+	To BetaFallbackInfo `json:"to"`
+	// This field is from variant [BetaFallbackBlock].
+	Trigger BetaFallbackRefusalTrigger `json:"trigger"`
+	// This field is from variant [BetaMCPToolListingBlock].
+	MCPServerName string `json:"mcp_server_name"`
+	// This field is from variant [BetaMCPToolListingBlock].
+	Tools []BetaMCPTool `json:"tools"`
+	JSON  struct {
+		Citations        respjson.Field
+		Text             respjson.Field
+		Type             respjson.Field
+		Signature        respjson.Field
+		Thinking         respjson.Field
+		Data             respjson.Field
+		ID               respjson.Field
+		Input            respjson.Field
+		Name             respjson.Field
+		Caller           respjson.Field
+		ToolsetName      respjson.Field
+		Content          respjson.Field
+		ToolUseID        respjson.Field
+		ServerName       respjson.Field
+		IsError          respjson.Field
+		FileID           respjson.Field
+		EncryptedContent respjson.Field
+		ToolChanges      respjson.Field
+		From             respjson.Field
+		To               respjson.Field
+		Trigger          respjson.Field
+		MCPServerName    respjson.Field
+		Tools            respjson.Field
+		raw              string
 	} `json:"-"`
 }
 
@@ -2154,6 +10078,7 @@ func (BetaToolUseBlock) implBetaContentBlockUnion()                           {}
 func (BetaServerToolUseBlock) implBetaContentBlockUnion()                     {}
 func (BetaWebSearchToolResultBlock) implBetaContentBlockUnion()               {}
 func (BetaWebFetchToolResultBlock) implBetaContentBlockUnion()                {}
+func (BetaAdvisorToolResultBlock) implBetaContentBlockUnion()                 {}
 func (BetaCodeExecutionToolResultBlock) implBetaContentBlockUnion()           {}
 func (BetaBashCodeExecutionToolResultBlock) implBetaContentBlockUnion()       {}
 func (BetaTextEditorCodeExecutionToolResultBlock) implBetaContentBlockUnion() {}
@@ -2162,6 +10087,8 @@ func (BetaMCPToolUseBlock) implBetaContentBlockUnion()                        {}
 func (BetaMCPToolResultBlock) implBetaContentBlockUnion()                     {}
 func (BetaContainerUploadBlock) implBetaContentBlockUnion()                   {}
 func (BetaCompactionBlock) implBetaContentBlockUnion()                        {}
+func (BetaFallbackBlock) implBetaContentBlockUnion()                          {}
+func (BetaMCPToolListingBlock) implBetaContentBlockUnion()                    {}
 
 // Use the following switch statement to find the correct variant
 //
@@ -2173,6 +10100,7 @@ func (BetaCompactionBlock) implBetaContentBlockUnion()                        {}
 //	case anthropic.BetaServerToolUseBlock:
 //	case anthropic.BetaWebSearchToolResultBlock:
 //	case anthropic.BetaWebFetchToolResultBlock:
+//	case anthropic.BetaAdvisorToolResultBlock:
 //	case anthropic.BetaCodeExecutionToolResultBlock:
 //	case anthropic.BetaBashCodeExecutionToolResultBlock:
 //	case anthropic.BetaTextEditorCodeExecutionToolResultBlock:
@@ -2181,6 +10109,8 @@ func (BetaCompactionBlock) implBetaContentBlockUnion()                        {}
 //	case anthropic.BetaMCPToolResultBlock:
 //	case anthropic.BetaContainerUploadBlock:
 //	case anthropic.BetaCompactionBlock:
+//	case anthropic.BetaFallbackBlock:
+//	case anthropic.BetaMCPToolListingBlock:
 //	default:
 //	  fmt.Errorf("no variant present")
 //	}
@@ -2200,6 +10130,8 @@ func (u BetaContentBlockUnion) AsAny() anyBetaContentBlock {
 		return u.AsWebSearchToolResult()
 	case "web_fetch_tool_result":
 		return u.AsWebFetchToolResult()
+	case "advisor_tool_result":
+		return u.AsAdvisorToolResult()
 	case "code_execution_tool_result":
 		return u.AsCodeExecutionToolResult()
 	case "bash_code_execution_tool_result":
@@ -2216,6 +10148,10 @@ func (u BetaContentBlockUnion) AsAny() anyBetaContentBlock {
 		return u.AsContainerUpload()
 	case "compaction":
 		return u.AsCompaction()
+	case "fallback":
+		return u.AsFallback()
+	case "mcp_tool_listing":
+		return u.AsMCPToolListing()
 	}
 	return nil
 }
@@ -2251,6 +10187,11 @@ func (u BetaContentBlockUnion) AsWebSearchToolResult() (v BetaWebSearchToolResul
 }
 
 func (u BetaContentBlockUnion) AsWebFetchToolResult() (v BetaWebFetchToolResultBlock) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaContentBlockUnion) AsAdvisorToolResult() (v BetaAdvisorToolResultBlock) {
 	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
 	return
 }
@@ -2291,6 +10232,16 @@ func (u BetaContentBlockUnion) AsContainerUpload() (v BetaContainerUploadBlock) 
 }
 
 func (u BetaContentBlockUnion) AsCompaction() (v BetaCompactionBlock) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaContentBlockUnion) AsFallback() (v BetaFallbackBlock) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaContentBlockUnion) AsMCPToolListing() (v BetaMCPToolListingBlock) {
 	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
 	return
 }
@@ -2350,9 +10301,14 @@ type BetaContentBlockUnionContent struct {
 	RetrievedAt string `json:"retrieved_at"`
 	// This field is from variant [BetaWebFetchToolResultBlockContentUnion].
 	URL        string `json:"url"`
-	ReturnCode int64  `json:"return_code"`
-	Stderr     string `json:"stderr"`
-	Stdout     string `json:"stdout"`
+	StopReason string `json:"stop_reason"`
+	// This field is from variant [BetaAdvisorToolResultBlockContentUnion].
+	Text string `json:"text"`
+	// This field is from variant [BetaAdvisorToolResultBlockContentUnion].
+	EncryptedContent string `json:"encrypted_content"`
+	ReturnCode       int64  `json:"return_code"`
+	Stderr           string `json:"stderr"`
+	Stdout           string `json:"stdout"`
 	// This field is from variant [BetaCodeExecutionToolResultBlockContentUnion].
 	EncryptedStdout string `json:"encrypted_stdout"`
 	ErrorMessage    string `json:"error_message"`
@@ -2397,6 +10353,9 @@ type BetaContentBlockUnionContent struct {
 		Content                         respjson.Field
 		RetrievedAt                     respjson.Field
 		URL                             respjson.Field
+		StopReason                      respjson.Field
+		Text                            respjson.Field
+		EncryptedContent                respjson.Field
 		ReturnCode                      respjson.Field
 		Stderr                          respjson.Field
 		Stdout                          respjson.Field
@@ -2574,6 +10533,22 @@ func NewBetaWebFetchToolResultBlock[
 	return BetaContentBlockParamUnion{OfWebFetchToolResult: &webFetchToolResult}
 }
 
+func NewBetaAdvisorToolResultBlock[
+	T BetaAdvisorToolResultErrorParam | BetaAdvisorResultBlockParam | BetaAdvisorRedactedResultBlockParam,
+](content T, toolUseID string) BetaContentBlockParamUnion {
+	var advisorToolResult BetaAdvisorToolResultBlockParam
+	switch v := any(content).(type) {
+	case BetaAdvisorToolResultErrorParam:
+		advisorToolResult.Content.OfRequestAdvisorToolResultError = &v
+	case BetaAdvisorResultBlockParam:
+		advisorToolResult.Content.OfRequestAdvisorResultBlock = &v
+	case BetaAdvisorRedactedResultBlockParam:
+		advisorToolResult.Content.OfRequestAdvisorRedactedResultBlock = &v
+	}
+	advisorToolResult.ToolUseID = toolUseID
+	return BetaContentBlockParamUnion{OfAdvisorToolResult: &advisorToolResult}
+}
+
 func NewBetaCodeExecutionToolResultBlock[
 	T BetaCodeExecutionToolResultErrorParam | BetaCodeExecutionResultBlockParam | BetaEncryptedCodeExecutionResultBlockParam,
 ](content T, toolUseID string) BetaContentBlockParamUnion {
@@ -2648,10 +10623,50 @@ func NewBetaContainerUploadBlock(fileID string) BetaContentBlockParamUnion {
 	return BetaContentBlockParamUnion{OfContainerUpload: &containerUpload}
 }
 
-func NewBetaCompactionBlock(content string) BetaContentBlockParamUnion {
-	var compaction BetaCompactionBlockParam
-	compaction.Content = param.NewOpt(content)
-	return BetaContentBlockParamUnion{OfCompaction: &compaction}
+func NewBetaToolAdditionBlock[
+	T BetaToolChangeToolReferenceParam | BetaToolChangeMCPToolReferenceParam | BetaToolChangeMCPToolsetReferenceParam | BetaToolChangeToolDefinitionParam,
+](tool T) BetaContentBlockParamUnion {
+	var toolAddition BetaRequestToolAdditionBlockParam
+	switch v := any(tool).(type) {
+	case BetaToolChangeToolReferenceParam:
+		toolAddition.Tool.OfToolReference = &v
+	case BetaToolChangeMCPToolReferenceParam:
+		toolAddition.Tool.OfMCPToolReference = &v
+	case BetaToolChangeMCPToolsetReferenceParam:
+		toolAddition.Tool.OfMCPToolsetReference = &v
+	case BetaToolChangeToolDefinitionParam:
+		toolAddition.Tool.OfToolDefinition = &v
+	}
+	return BetaContentBlockParamUnion{OfToolAddition: &toolAddition}
+}
+
+func NewBetaToolRemovalBlock[
+	T BetaToolChangeToolReferenceParam | BetaToolChangeMCPToolReferenceParam | BetaToolChangeMCPToolsetReferenceParam,
+](tool T) BetaContentBlockParamUnion {
+	var toolRemoval BetaRequestToolRemovalBlockParam
+	switch v := any(tool).(type) {
+	case BetaToolChangeToolReferenceParam:
+		toolRemoval.Tool.OfToolReference = &v
+	case BetaToolChangeMCPToolReferenceParam:
+		toolRemoval.Tool.OfMCPToolReference = &v
+	case BetaToolChangeMCPToolsetReferenceParam:
+		toolRemoval.Tool.OfMCPToolsetReference = &v
+	}
+	return BetaContentBlockParamUnion{OfToolRemoval: &toolRemoval}
+}
+
+func NewBetaMCPToolListingBlock(mcpServerName string, tools []BetaMCPToolParam) BetaContentBlockParamUnion {
+	var mcpToolListing BetaMCPToolListingBlockParam
+	mcpToolListing.MCPServerName = mcpServerName
+	mcpToolListing.Tools = tools
+	return BetaContentBlockParamUnion{OfMCPToolListing: &mcpToolListing}
+}
+
+func NewBetaFallbackBlock(from BetaFallbackInfoParam, to BetaFallbackInfoParam) BetaContentBlockParamUnion {
+	var fallback BetaFallbackBlockParam
+	fallback.From = from
+	fallback.To = to
+	return BetaContentBlockParamUnion{OfFallback: &fallback}
 }
 
 // Only one field can be non-zero.
@@ -2669,6 +10684,7 @@ type BetaContentBlockParamUnion struct {
 	OfServerToolUse                     *BetaServerToolUseBlockParam                     `json:",omitzero,inline"`
 	OfWebSearchToolResult               *BetaWebSearchToolResultBlockParam               `json:",omitzero,inline"`
 	OfWebFetchToolResult                *BetaWebFetchToolResultBlockParam                `json:",omitzero,inline"`
+	OfAdvisorToolResult                 *BetaAdvisorToolResultBlockParam                 `json:",omitzero,inline"`
 	OfCodeExecutionToolResult           *BetaCodeExecutionToolResultBlockParam           `json:",omitzero,inline"`
 	OfBashCodeExecutionToolResult       *BetaBashCodeExecutionToolResultBlockParam       `json:",omitzero,inline"`
 	OfTextEditorCodeExecutionToolResult *BetaTextEditorCodeExecutionToolResultBlockParam `json:",omitzero,inline"`
@@ -2677,6 +10693,10 @@ type BetaContentBlockParamUnion struct {
 	OfMCPToolResult                     *BetaRequestMCPToolResultBlockParam              `json:",omitzero,inline"`
 	OfContainerUpload                   *BetaContainerUploadBlockParam                   `json:",omitzero,inline"`
 	OfCompaction                        *BetaCompactionBlockParam                        `json:",omitzero,inline"`
+	OfToolAddition                      *BetaRequestToolAdditionBlockParam               `json:",omitzero,inline"`
+	OfToolRemoval                       *BetaRequestToolRemovalBlockParam                `json:",omitzero,inline"`
+	OfMCPToolListing                    *BetaMCPToolListingBlockParam                    `json:",omitzero,inline"`
+	OfFallback                          *BetaFallbackBlockParam                          `json:",omitzero,inline"`
 	paramUnion
 }
 
@@ -2692,6 +10712,7 @@ func (u BetaContentBlockParamUnion) MarshalJSON() ([]byte, error) {
 		u.OfServerToolUse,
 		u.OfWebSearchToolResult,
 		u.OfWebFetchToolResult,
+		u.OfAdvisorToolResult,
 		u.OfCodeExecutionToolResult,
 		u.OfBashCodeExecutionToolResult,
 		u.OfTextEditorCodeExecutionToolResult,
@@ -2699,7 +10720,11 @@ func (u BetaContentBlockParamUnion) MarshalJSON() ([]byte, error) {
 		u.OfMCPToolUse,
 		u.OfMCPToolResult,
 		u.OfContainerUpload,
-		u.OfCompaction)
+		u.OfCompaction,
+		u.OfToolAddition,
+		u.OfToolRemoval,
+		u.OfMCPToolListing,
+		u.OfFallback)
 }
 func (u *BetaContentBlockParamUnion) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, u)
@@ -2728,6 +10753,8 @@ func (u *BetaContentBlockParamUnion) asAny() any {
 		return u.OfWebSearchToolResult
 	} else if !param.IsOmitted(u.OfWebFetchToolResult) {
 		return u.OfWebFetchToolResult
+	} else if !param.IsOmitted(u.OfAdvisorToolResult) {
+		return u.OfAdvisorToolResult
 	} else if !param.IsOmitted(u.OfCodeExecutionToolResult) {
 		return u.OfCodeExecutionToolResult
 	} else if !param.IsOmitted(u.OfBashCodeExecutionToolResult) {
@@ -2744,6 +10771,14 @@ func (u *BetaContentBlockParamUnion) asAny() any {
 		return u.OfContainerUpload
 	} else if !param.IsOmitted(u.OfCompaction) {
 		return u.OfCompaction
+	} else if !param.IsOmitted(u.OfToolAddition) {
+		return u.OfToolAddition
+	} else if !param.IsOmitted(u.OfToolRemoval) {
+		return u.OfToolRemoval
+	} else if !param.IsOmitted(u.OfMCPToolListing) {
+		return u.OfMCPToolListing
+	} else if !param.IsOmitted(u.OfFallback) {
+		return u.OfFallback
 	}
 	return nil
 }
@@ -2757,17 +10792,17 @@ func (u BetaContentBlockParamUnion) GetText() *string {
 }
 
 // Returns a pointer to the underlying variant's property, if present.
-func (u BetaContentBlockParamUnion) GetContext() *string {
-	if vt := u.OfDocument; vt != nil && vt.Context.Valid() {
-		return &vt.Context.Value
+func (u BetaContentBlockParamUnion) GetTransformations() *BetaImageTransformationsParam {
+	if vt := u.OfImage; vt != nil {
+		return &vt.Transformations
 	}
 	return nil
 }
 
 // Returns a pointer to the underlying variant's property, if present.
-func (u BetaContentBlockParamUnion) GetSignature() *string {
-	if vt := u.OfThinking; vt != nil {
-		return &vt.Signature
+func (u BetaContentBlockParamUnion) GetContext() *string {
+	if vt := u.OfDocument; vt != nil && vt.Context.Valid() {
+		return &vt.Context.Value
 	}
 	return nil
 }
@@ -2805,45 +10840,111 @@ func (u BetaContentBlockParamUnion) GetFileID() *string {
 }
 
 // Returns a pointer to the underlying variant's property, if present.
+func (u BetaContentBlockParamUnion) GetEncryptedContent() *string {
+	if vt := u.OfCompaction; vt != nil && vt.EncryptedContent.Valid() {
+		return &vt.EncryptedContent.Value
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u BetaContentBlockParamUnion) GetToolChanges() []BetaCompactionBlockParamToolChangeUnion {
+	if vt := u.OfCompaction; vt != nil {
+		return vt.ToolChanges
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u BetaContentBlockParamUnion) GetMCPServerName() *string {
+	if vt := u.OfMCPToolListing; vt != nil {
+		return &vt.MCPServerName
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u BetaContentBlockParamUnion) GetTools() []BetaMCPToolParam {
+	if vt := u.OfMCPToolListing; vt != nil {
+		return vt.Tools
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u BetaContentBlockParamUnion) GetFrom() *BetaFallbackInfoParam {
+	if vt := u.OfFallback; vt != nil {
+		return &vt.From
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u BetaContentBlockParamUnion) GetTo() *BetaFallbackInfoParam {
+	if vt := u.OfFallback; vt != nil {
+		return &vt.To
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u BetaContentBlockParamUnion) GetTrigger() *any {
+	if vt := u.OfFallback; vt != nil {
+		return &vt.Trigger
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
 func (u BetaContentBlockParamUnion) GetType() *string {
 	if vt := u.OfText; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfImage; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfDocument; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfSearchResult; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfThinking; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfRedactedThinking; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfToolUse; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfToolResult; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfServerToolUse; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfWebSearchToolResult; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfWebFetchToolResult; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
+	} else if vt := u.OfAdvisorToolResult; vt != nil {
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfCodeExecutionToolResult; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfBashCodeExecutionToolResult; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfTextEditorCodeExecutionToolResult; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfToolSearchToolResult; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfMCPToolUse; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfMCPToolResult; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfContainerUpload; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfCompaction; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
+	} else if vt := u.OfToolAddition; vt != nil {
+		return paramutil.AddrOrDefault(vt.Type)
+	} else if vt := u.OfToolRemoval; vt != nil {
+		return paramutil.AddrOrDefault(vt.Type)
+	} else if vt := u.OfMCPToolListing; vt != nil {
+		return paramutil.AddrOrDefault(vt.Type)
+	} else if vt := u.OfFallback; vt != nil {
+		return paramutil.AddrOrDefault(vt.Type)
 	}
 	return nil
 }
@@ -2854,6 +10955,16 @@ func (u BetaContentBlockParamUnion) GetTitle() *string {
 		return &vt.Title.Value
 	} else if vt := u.OfSearchResult; vt != nil {
 		return (*string)(&vt.Title)
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u BetaContentBlockParamUnion) GetSignature() *string {
+	if vt := u.OfThinking; vt != nil {
+		return (*string)(&vt.Signature)
+	} else if vt := u.OfCompaction; vt != nil && vt.Signature.Valid() {
+		return &vt.Signature.Value
 	}
 	return nil
 }
@@ -2883,12 +10994,24 @@ func (u BetaContentBlockParamUnion) GetName() *string {
 }
 
 // Returns a pointer to the underlying variant's property, if present.
+func (u BetaContentBlockParamUnion) GetToolsetName() *string {
+	if vt := u.OfToolUse; vt != nil && vt.ToolsetName.Valid() {
+		return &vt.ToolsetName.Value
+	} else if vt := u.OfToolResult; vt != nil && vt.ToolsetName.Valid() {
+		return &vt.ToolsetName.Value
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
 func (u BetaContentBlockParamUnion) GetToolUseID() *string {
 	if vt := u.OfToolResult; vt != nil {
 		return (*string)(&vt.ToolUseID)
 	} else if vt := u.OfWebSearchToolResult; vt != nil {
 		return (*string)(&vt.ToolUseID)
 	} else if vt := u.OfWebFetchToolResult; vt != nil {
+		return (*string)(&vt.ToolUseID)
+	} else if vt := u.OfAdvisorToolResult; vt != nil {
 		return (*string)(&vt.ToolUseID)
 	} else if vt := u.OfCodeExecutionToolResult; vt != nil {
 		return (*string)(&vt.ToolUseID)
@@ -2934,6 +11057,8 @@ func (u BetaContentBlockParamUnion) GetCacheControl() *BetaCacheControlEphemeral
 		return &vt.CacheControl
 	} else if vt := u.OfWebFetchToolResult; vt != nil {
 		return &vt.CacheControl
+	} else if vt := u.OfAdvisorToolResult; vt != nil {
+		return &vt.CacheControl
 	} else if vt := u.OfCodeExecutionToolResult; vt != nil {
 		return &vt.CacheControl
 	} else if vt := u.OfBashCodeExecutionToolResult; vt != nil {
@@ -2949,6 +11074,10 @@ func (u BetaContentBlockParamUnion) GetCacheControl() *BetaCacheControlEphemeral
 	} else if vt := u.OfContainerUpload; vt != nil {
 		return &vt.CacheControl
 	} else if vt := u.OfCompaction; vt != nil {
+		return &vt.CacheControl
+	} else if vt := u.OfToolAddition; vt != nil {
+		return &vt.CacheControl
+	} else if vt := u.OfToolRemoval; vt != nil {
 		return &vt.CacheControl
 	}
 	return nil
@@ -3105,6 +11234,8 @@ func (u BetaContentBlockParamUnion) GetContent() (res betaContentBlockParamUnion
 		res.any = vt.Content.asAny()
 	} else if vt := u.OfWebFetchToolResult; vt != nil {
 		res.any = vt.Content.asAny()
+	} else if vt := u.OfAdvisorToolResult; vt != nil {
+		res.any = vt.Content.asAny()
 	} else if vt := u.OfCodeExecutionToolResult; vt != nil {
 		res.any = vt.Content.asAny()
 	} else if vt := u.OfBashCodeExecutionToolResult; vt != nil {
@@ -3124,6 +11255,8 @@ func (u BetaContentBlockParamUnion) GetContent() (res betaContentBlockParamUnion
 // Can have the runtime types [_[]BetaTextBlockParam],
 // [_[]BetaToolResultBlockParamContentUnion], [*[]BetaWebSearchResultBlockParam],
 // [*BetaWebFetchToolResultErrorBlockParam], [*BetaWebFetchBlockParam],
+// [*BetaAdvisorToolResultErrorParam], [*BetaAdvisorResultBlockParam],
+// [*BetaAdvisorRedactedResultBlockParam],
 // [*BetaCodeExecutionToolResultErrorParam], [*BetaCodeExecutionResultBlockParam],
 // [*BetaEncryptedCodeExecutionResultBlockParam],
 // [*BetaBashCodeExecutionToolResultErrorParam],
@@ -3144,6 +11277,9 @@ type betaContentBlockParamUnionContent struct{ any }
 //	case *[]anthropic.BetaWebSearchResultBlockParam:
 //	case *anthropic.BetaWebFetchToolResultErrorBlockParam:
 //	case *anthropic.BetaWebFetchBlockParam:
+//	case *anthropic.BetaAdvisorToolResultErrorParam:
+//	case *anthropic.BetaAdvisorResultBlockParam:
+//	case *anthropic.BetaAdvisorRedactedResultBlockParam:
 //	case *anthropic.BetaCodeExecutionToolResultErrorParam:
 //	case *anthropic.BetaCodeExecutionResultBlockParam:
 //	case *anthropic.BetaEncryptedCodeExecutionResultBlockParam:
@@ -3180,19 +11316,28 @@ func (u betaContentBlockParamUnionContent) GetRetrievedAt() *string {
 }
 
 // Returns a pointer to the underlying variant's property, if present.
-func (u betaContentBlockParamUnionContent) GetEncryptedStdout() *string {
+func (u betaContentBlockParamUnionContent) GetText() *string {
 	switch vt := u.any.(type) {
-	case *BetaCodeExecutionToolResultBlockParamContentUnion:
-		return vt.GetEncryptedStdout()
+	case *BetaAdvisorToolResultBlockParamContentUnion:
+		return vt.GetText()
 	}
 	return nil
 }
 
 // Returns a pointer to the underlying variant's property, if present.
-func (u betaContentBlockParamUnionContent) GetErrorMessage() *string {
+func (u betaContentBlockParamUnionContent) GetEncryptedContent() *string {
 	switch vt := u.any.(type) {
-	case *BetaTextEditorCodeExecutionToolResultBlockParamContentUnion:
-		return vt.GetErrorMessage()
+	case *BetaAdvisorToolResultBlockParamContentUnion:
+		return vt.GetEncryptedContent()
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaContentBlockParamUnionContent) GetEncryptedStdout() *string {
+	switch vt := u.any.(type) {
+	case *BetaCodeExecutionToolResultBlockParamContentUnion:
+		return vt.GetEncryptedStdout()
 	}
 	return nil
 }
@@ -3305,6 +11450,8 @@ func (u betaContentBlockParamUnionContent) GetErrorCode() *string {
 		}
 	case *BetaWebFetchToolResultBlockParamContentUnion:
 		return vt.GetErrorCode()
+	case *BetaAdvisorToolResultBlockParamContentUnion:
+		return vt.GetErrorCode()
 	case *BetaCodeExecutionToolResultBlockParamContentUnion:
 		return vt.GetErrorCode()
 	case *BetaBashCodeExecutionToolResultBlockParamContentUnion:
@@ -3322,9 +11469,11 @@ func (u betaContentBlockParamUnionContent) GetType() *string {
 	switch vt := u.any.(type) {
 	case *BetaWebSearchToolResultBlockParamContentUnion:
 		if vt.OfError != nil {
-			return (*string)(&vt.OfError.Type)
+			return paramutil.AddrOrDefault(vt.OfError.Type)
 		}
 	case *BetaWebFetchToolResultBlockParamContentUnion:
+		return vt.GetType()
+	case *BetaAdvisorToolResultBlockParamContentUnion:
 		return vt.GetType()
 	case *BetaCodeExecutionToolResultBlockParamContentUnion:
 		return vt.GetType()
@@ -3334,6 +11483,15 @@ func (u betaContentBlockParamUnionContent) GetType() *string {
 		return vt.GetType()
 	case *BetaToolSearchToolResultBlockParamContentUnion:
 		return vt.GetType()
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaContentBlockParamUnionContent) GetStopReason() *string {
+	switch vt := u.any.(type) {
+	case *BetaAdvisorToolResultBlockParamContentUnion:
+		return vt.GetStopReason()
 	}
 	return nil
 }
@@ -3367,6 +11525,17 @@ func (u betaContentBlockParamUnionContent) GetStdout() *string {
 		return vt.GetStdout()
 	case *BetaBashCodeExecutionToolResultBlockParamContentUnion:
 		return vt.GetStdout()
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaContentBlockParamUnionContent) GetErrorMessage() *string {
+	switch vt := u.any.(type) {
+	case *BetaTextEditorCodeExecutionToolResultBlockParamContentUnion:
+		return vt.GetErrorMessage()
+	case *BetaToolSearchToolResultBlockParamContentUnion:
+		return vt.GetErrorMessage()
 	}
 	return nil
 }
@@ -3478,12 +11647,112 @@ func (u betaContentBlockParamUnionCaller) GetToolID() *string {
 	return nil
 }
 
+// Returns a subunion which exports methods to access subproperties
+//
+// Or use AsAny() to get the underlying value
+func (u BetaContentBlockParamUnion) GetTool() (res betaContentBlockParamUnionTool) {
+	if vt := u.OfToolAddition; vt != nil {
+		res.any = vt.Tool.asAny()
+	} else if vt := u.OfToolRemoval; vt != nil {
+		res.any = vt.Tool.asAny()
+	}
+	return
+}
+
+// Can have the runtime types [*BetaToolChangeToolReferenceParam],
+// [*BetaToolChangeMCPToolReferenceParam],
+// [*BetaToolChangeMCPToolsetReferenceParam], [*BetaToolChangeToolDefinitionParam]
+type betaContentBlockParamUnionTool struct{ any }
+
+// Use the following switch statement to get the type of the union:
+//
+//	switch u.AsAny().(type) {
+//	case *anthropic.BetaToolChangeToolReferenceParam:
+//	case *anthropic.BetaToolChangeMCPToolReferenceParam:
+//	case *anthropic.BetaToolChangeMCPToolsetReferenceParam:
+//	case *anthropic.BetaToolChangeToolDefinitionParam:
+//	default:
+//	    fmt.Errorf("not present")
+//	}
+func (u betaContentBlockParamUnionTool) AsAny() any { return u.any }
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaContentBlockParamUnionTool) GetDefinition() *BetaToolUnionParam {
+	switch vt := u.any.(type) {
+	case *BetaRequestToolAdditionBlockToolUnionParam:
+		return vt.GetDefinition()
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaContentBlockParamUnionTool) GetName() *string {
+	switch vt := u.any.(type) {
+	case *BetaRequestToolAdditionBlockToolUnionParam:
+		return vt.GetName()
+	case *BetaRequestToolRemovalBlockToolUnionParam:
+		return vt.GetName()
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaContentBlockParamUnionTool) GetType() *string {
+	switch vt := u.any.(type) {
+	case *BetaRequestToolAdditionBlockToolUnionParam:
+		return vt.GetType()
+	case *BetaRequestToolRemovalBlockToolUnionParam:
+		return vt.GetType()
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaContentBlockParamUnionTool) GetServerName() *string {
+	switch vt := u.any.(type) {
+	case *BetaRequestToolAdditionBlockToolUnionParam:
+		return vt.GetServerName()
+	case *BetaRequestToolRemovalBlockToolUnionParam:
+		return vt.GetServerName()
+	}
+	return nil
+}
+
+func init() {
+	apijson.RegisterUnion[BetaContentBlockParamUnion](
+		"type",
+		apijson.Discriminator[BetaTextBlockParam]("text"),
+		apijson.Discriminator[BetaImageBlockParam]("image"),
+		apijson.Discriminator[BetaRequestDocumentBlockParam]("document"),
+		apijson.Discriminator[BetaSearchResultBlockParam]("search_result"),
+		apijson.Discriminator[BetaThinkingBlockParam]("thinking"),
+		apijson.Discriminator[BetaRedactedThinkingBlockParam]("redacted_thinking"),
+		apijson.Discriminator[BetaToolUseBlockParam]("tool_use"),
+		apijson.Discriminator[BetaToolResultBlockParam]("tool_result"),
+		apijson.Discriminator[BetaServerToolUseBlockParam]("server_tool_use"),
+		apijson.Discriminator[BetaWebSearchToolResultBlockParam]("web_search_tool_result"),
+		apijson.Discriminator[BetaWebFetchToolResultBlockParam]("web_fetch_tool_result"),
+		apijson.Discriminator[BetaAdvisorToolResultBlockParam]("advisor_tool_result"),
+		apijson.Discriminator[BetaCodeExecutionToolResultBlockParam]("code_execution_tool_result"),
+		apijson.Discriminator[BetaBashCodeExecutionToolResultBlockParam]("bash_code_execution_tool_result"),
+		apijson.Discriminator[BetaTextEditorCodeExecutionToolResultBlockParam]("text_editor_code_execution_tool_result"),
+		apijson.Discriminator[BetaToolSearchToolResultBlockParam]("tool_search_tool_result"),
+		apijson.Discriminator[BetaMCPToolUseBlockParam]("mcp_tool_use"),
+		apijson.Discriminator[BetaRequestMCPToolResultBlockParam]("mcp_tool_result"),
+		apijson.Discriminator[BetaContainerUploadBlockParam]("container_upload"),
+		apijson.Discriminator[BetaCompactionBlockParam]("compaction"),
+		apijson.Discriminator[BetaRequestToolAdditionBlockParam]("tool_addition"),
+		apijson.Discriminator[BetaRequestToolRemovalBlockParam]("tool_removal"),
+		apijson.Discriminator[BetaMCPToolListingBlockParam]("mcp_tool_listing"),
+		apijson.Discriminator[BetaFallbackBlockParam]("fallback"),
+	)
+}
 
 // The properties Content, Type are required.
 type BetaContentBlockSourceParam struct {
-	Content BetaContentBlockSourceContentUnionParam `json:"content,omitzero,required"`
+	Content BetaContentBlockSourceContentUnionParam `json:"content,omitzero" api:"required"`
 	// This field can be elided, and will marshal its zero value as "content".
-	Type constant.Content `json:"type,required"`
+	Type constant.Content `json:"type" default:"content"`
 	paramObj
 }
 
@@ -3605,11 +11874,11 @@ func (u BetaContextManagementConfigEditUnionParam) GetPauseAfterCompaction() *bo
 // Returns a pointer to the underlying variant's property, if present.
 func (u BetaContextManagementConfigEditUnionParam) GetType() *string {
 	if vt := u.OfClearToolUses20250919; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfClearThinking20251015; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfCompact20260112; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	}
 	return nil
 }
@@ -3643,7 +11912,7 @@ func (u betaContextManagementConfigEditUnionParamKeep) AsAny() any { return u.an
 func (u betaContextManagementConfigEditUnionParamKeep) GetType() *string {
 	switch vt := u.any.(type) {
 	case *BetaToolUsesKeepParam:
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	case *BetaClearThinking20251015EditKeepUnionParam:
 		return vt.GetType()
 	}
@@ -3661,10 +11930,18 @@ func (u betaContextManagementConfigEditUnionParamKeep) GetValue() *int64 {
 	return nil
 }
 
+func init() {
+	apijson.RegisterUnion[BetaContextManagementConfigEditUnionParam](
+		"type",
+		apijson.Discriminator[BetaClearToolUses20250919EditParam]("clear_tool_uses_20250919"),
+		apijson.Discriminator[BetaClearThinking20251015EditParam]("clear_thinking_20251015"),
+		apijson.Discriminator[BetaCompact20260112EditParam]("compact_20260112"),
+	)
+}
 
 type BetaContextManagementResponse struct {
 	// List of context management edits that were applied.
-	AppliedEdits []BetaContextManagementResponseAppliedEditUnion `json:"applied_edits,required"`
+	AppliedEdits []BetaContextManagementResponseAppliedEditUnion `json:"applied_edits" api:"required"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		AppliedEdits respjson.Field
@@ -3751,7 +12028,7 @@ func (r *BetaContextManagementResponseAppliedEditUnion) UnmarshalJSON(data []byt
 
 type BetaCountTokensContextManagementResponse struct {
 	// The original token count before context management was applied
-	OriginalInputTokens int64 `json:"original_input_tokens,required"`
+	OriginalInputTokens int64 `json:"original_input_tokens" api:"required"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		OriginalInputTokens respjson.Field
@@ -3766,9 +12043,51 @@ func (r *BetaCountTokensContextManagementResponse) UnmarshalJSON(data []byte) er
 	return apijson.UnmarshalRoot(data, r)
 }
 
+// Request-level diagnostics: why the prompt cache could not fully reuse the prefix
+// of the request named by `diagnostics.previous_message_id`.
+type BetaDiagnostics struct {
+	// Explains why the prompt cache could not fully reuse the prefix from the request
+	// identified by `diagnostics.previous_message_id`. `null` means diagnosis is still
+	// pending — the response was serialized before the background comparison
+	// completed.
+	CacheMissReason BetaCacheMissReasonUnion `json:"cache_miss_reason" api:"required"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		CacheMissReason respjson.Field
+		ExtraFields     map[string]respjson.Field
+		raw             string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaDiagnostics) RawJSON() string { return r.JSON.raw }
+func (r *BetaDiagnostics) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Request-level diagnostics. Currently carries the previous response id for
+// prompt-cache divergence reporting.
+type BetaDiagnosticsParam struct {
+	// The `id` (`msg_...`) from this client's previous /v1/messages response. The
+	// server compares that request's prompt fingerprint against this one and returns
+	// `diagnostics.cache_miss_reason` when the prompt-cache prefix could not be
+	// reused. Pass `null` on the first turn to opt in without a prior message to
+	// compare.
+	PreviousMessageID param.Opt[string] `json:"previous_message_id,omitzero"`
+	paramObj
+}
+
+func (r BetaDiagnosticsParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaDiagnosticsParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaDiagnosticsParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
 // Tool invocation directly from the model.
 type BetaDirectCaller struct {
-	Type constant.Direct `json:"type,required"`
+	Type constant.Direct `json:"type" default:"direct"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		Type        respjson.Field
@@ -3802,7 +12121,7 @@ func NewBetaDirectCallerParam() BetaDirectCallerParam {
 //
 // This struct has a constant value, construct it with [NewBetaDirectCallerParam].
 type BetaDirectCallerParam struct {
-	Type constant.Direct `json:"type,required"`
+	Type constant.Direct `json:"type" default:"direct"`
 	paramObj
 }
 
@@ -3816,11 +12135,11 @@ func (r *BetaDirectCallerParam) UnmarshalJSON(data []byte) error {
 
 type BetaDocumentBlock struct {
 	// Citation configuration for the document
-	Citations BetaCitationConfig           `json:"citations,required"`
-	Source    BetaDocumentBlockSourceUnion `json:"source,required"`
+	Citations BetaCitationConfig           `json:"citations" api:"required"`
+	Source    BetaDocumentBlockSourceUnion `json:"source" api:"required"`
 	// The title of the document
-	Title string            `json:"title,required"`
-	Type  constant.Document `json:"type,required"`
+	Title string            `json:"title" api:"required"`
+	Type  constant.Document `json:"type" default:"document"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		Citations   respjson.Field
@@ -3904,11 +12223,11 @@ func (r *BetaDocumentBlockSourceUnion) UnmarshalJSON(data []byte) error {
 
 // Code execution result with encrypted stdout for PFC + web_search results.
 type BetaEncryptedCodeExecutionResultBlock struct {
-	Content         []BetaCodeExecutionOutputBlock        `json:"content,required"`
-	EncryptedStdout string                                `json:"encrypted_stdout,required"`
-	ReturnCode      int64                                 `json:"return_code,required"`
-	Stderr          string                                `json:"stderr,required"`
-	Type            constant.EncryptedCodeExecutionResult `json:"type,required"`
+	Content         []BetaCodeExecutionOutputBlock        `json:"content" api:"required"`
+	EncryptedStdout string                                `json:"encrypted_stdout" api:"required"`
+	ReturnCode      int64                                 `json:"return_code" api:"required"`
+	Stderr          string                                `json:"stderr" api:"required"`
+	Type            constant.EncryptedCodeExecutionResult `json:"type" default:"encrypted_code_execution_result"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		Content         respjson.Field
@@ -3931,13 +12250,13 @@ func (r *BetaEncryptedCodeExecutionResultBlock) UnmarshalJSON(data []byte) error
 //
 // The properties Content, EncryptedStdout, ReturnCode, Stderr, Type are required.
 type BetaEncryptedCodeExecutionResultBlockParam struct {
-	Content         []BetaCodeExecutionOutputBlockParam `json:"content,omitzero,required"`
-	EncryptedStdout string                              `json:"encrypted_stdout,required"`
-	ReturnCode      int64                               `json:"return_code,required"`
-	Stderr          string                              `json:"stderr,required"`
+	Content         []BetaCodeExecutionOutputBlockParam `json:"content,omitzero" api:"required"`
+	EncryptedStdout string                              `json:"encrypted_stdout" api:"required"`
+	ReturnCode      int64                               `json:"return_code" api:"required"`
+	Stderr          string                              `json:"stderr" api:"required"`
 	// This field can be elided, and will marshal its zero value as
 	// "encrypted_code_execution_result".
-	Type constant.EncryptedCodeExecutionResult `json:"type,required"`
+	Type constant.EncryptedCodeExecutionResult `json:"type" default:"encrypted_code_execution_result"`
 	paramObj
 }
 
@@ -3949,11 +12268,593 @@ func (r *BetaEncryptedCodeExecutionResultBlockParam) UnmarshalJSON(data []byte) 
 	return apijson.UnmarshalRoot(data, r)
 }
 
+// Marks the point in `content` where one model's output gives way to the next.
+//
+// One block appears per hop where a preceding model actually ran this turn and
+// declined. A turn where no preceding model ran and declined has no such boundary
+// and carries no block — the signal for whether a fallback model served the
+// response is the presence of a `fallback_message` entry in `usage.iterations`,
+// not this block.
+//
+// The block is treated like a server-tool content block for streaming: it arrives
+// via the standard `content_block_start` / `content_block_stop` pair and carries
+// no deltas.
+type BetaFallbackBlock struct {
+	// The model whose output ends at this point — the model that declined at this hop.
+	// When the declining hop is the requested model, its `model` echoes the top-level
+	// `model` string the caller sent (alias or canonical); when the declining hop is a
+	// fallback model, its `model` is that model's canonical id.
+	From BetaFallbackInfo `json:"from" api:"required"`
+	// The fallback model producing the content that follows this block. Its `model` is
+	// always the canonical id.
+	To BetaFallbackInfo `json:"to" api:"required"`
+	// What caused the `from` model to hand over at this hop.
+	Trigger BetaFallbackRefusalTrigger `json:"trigger" api:"required"`
+	Type    constant.Fallback          `json:"type" default:"fallback"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		From        respjson.Field
+		To          respjson.Field
+		Trigger     respjson.Field
+		Type        respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaFallbackBlock) RawJSON() string { return r.JSON.raw }
+func (r *BetaFallbackBlock) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// A `fallback` block echoed back from a prior response.
+//
+// Accepted in `messages[].content` and not rendered into the prompt; not validated
+// against the request's `fallbacks` chain or top-level `model`.
+//
+// Echo the assistant turn back verbatim, including this block in its original
+// position. The block marks the boundary between content produced before and after
+// a fallback hop, and the server relies on that boundary to validate the turn:
+// when thinking runs flank the boundary, omitting the block merges them into one
+// span the server cannot validate (the request is rejected), and moving it into
+// the middle of a single run is likewise rejected; between non-thinking blocks the
+// block's placement has no validation effect.
+//
+// The properties From, To, Type are required.
+type BetaFallbackBlockParam struct {
+	// Identifies one hop of a fallback transition.
+	From BetaFallbackInfoParam `json:"from,omitzero" api:"required"`
+	// Identifies one hop of a fallback transition.
+	To BetaFallbackInfoParam `json:"to,omitzero" api:"required"`
+	// The response block's `trigger`, echoed verbatim. Accepted and ignored by the
+	// server; any object or `null` is allowed.
+	Trigger any `json:"trigger,omitzero"`
+	// This field can be elided, and will marshal its zero value as "fallback".
+	Type constant.Fallback `json:"type" default:"fallback"`
+	paramObj
+}
+
+func (r BetaFallbackBlockParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaFallbackBlockParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaFallbackBlockParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// No reprice was applied; `reason` says why.
+type BetaFallbackCreditNotApplied struct {
+	// Why the reprice was not applied.
+	//
+	// A closed enum; additions to the redemption-check vocabulary arrive as deliberate
+	// schema updates.
+	//
+	// Any of "body_mismatch", "continuation_excluded", "continuation_only", "expired",
+	// "invalid_target_model", "not_enabled", "reprice_unavailable",
+	// "temporarily_unavailable", "variant_fields_present", "wrong_organization",
+	// "wrong_platform", "wrong_workspace".
+	Reason BetaFallbackCreditNotAppliedReason `json:"reason" api:"required"`
+	Type   constant.NotApplied                `json:"type" default:"not_applied"`
+	// Request fields to remove before retrying, so the retry can redeem this token.
+	//
+	// Present exactly when `reason` is `variant_fields_present` — never null, never an
+	// empty array; absent otherwise. Fields are named only from your own request, and
+	// only after the sealed variant hash matched. A served best-effort retry has
+	// already been billed at normal price; nothing redeems retroactively, but a
+	// corrected re-send inside the token's five-minute window can still redeem.
+	RemoveToRedeem []string `json:"remove_to_redeem" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Reason         respjson.Field
+		Type           respjson.Field
+		RemoveToRedeem respjson.Field
+		ExtraFields    map[string]respjson.Field
+		raw            string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaFallbackCreditNotApplied) RawJSON() string { return r.JSON.raw }
+func (r *BetaFallbackCreditNotApplied) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Why the reprice was not applied.
+//
+// A closed enum; additions to the redemption-check vocabulary arrive as deliberate
+// schema updates.
+type BetaFallbackCreditNotAppliedReason string
+
+const (
+	BetaFallbackCreditNotAppliedReasonBodyMismatch           BetaFallbackCreditNotAppliedReason = "body_mismatch"
+	BetaFallbackCreditNotAppliedReasonContinuationExcluded   BetaFallbackCreditNotAppliedReason = "continuation_excluded"
+	BetaFallbackCreditNotAppliedReasonContinuationOnly       BetaFallbackCreditNotAppliedReason = "continuation_only"
+	BetaFallbackCreditNotAppliedReasonExpired                BetaFallbackCreditNotAppliedReason = "expired"
+	BetaFallbackCreditNotAppliedReasonInvalidTargetModel     BetaFallbackCreditNotAppliedReason = "invalid_target_model"
+	BetaFallbackCreditNotAppliedReasonNotEnabled             BetaFallbackCreditNotAppliedReason = "not_enabled"
+	BetaFallbackCreditNotAppliedReasonRepriceUnavailable     BetaFallbackCreditNotAppliedReason = "reprice_unavailable"
+	BetaFallbackCreditNotAppliedReasonTemporarilyUnavailable BetaFallbackCreditNotAppliedReason = "temporarily_unavailable"
+	BetaFallbackCreditNotAppliedReasonVariantFieldsPresent   BetaFallbackCreditNotAppliedReason = "variant_fields_present"
+	BetaFallbackCreditNotAppliedReasonWrongOrganization      BetaFallbackCreditNotAppliedReason = "wrong_organization"
+	BetaFallbackCreditNotAppliedReasonWrongPlatform          BetaFallbackCreditNotAppliedReason = "wrong_platform"
+	BetaFallbackCreditNotAppliedReasonWrongWorkspace         BetaFallbackCreditNotAppliedReason = "wrong_workspace"
+)
+
+// The reprice was applied: the retry is billed as if the conversation had been on
+// the retry model all along.
+type BetaFallbackCreditRedeemed struct {
+	Type constant.Redeemed `json:"type" default:"redeemed"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Type        respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaFallbackCreditRedeemed) RawJSON() string { return r.JSON.raw }
+func (r *BetaFallbackCreditRedeemed) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Object form of `fallback_credit_token`: the token plus a redemption mode.
+//
+// Requires `anthropic-beta: fallback-credit-2026-07-01`; without that header the
+// field accepts the bare string only. The bare string and the mode-less object are
+// equivalent (both select `strict`), so wrapping an existing token changes nothing
+// by itself.
+//
+// The property Token is required.
+type BetaFallbackCreditTokenParam struct {
+	// The opaque `fallback_credit_token` from a prior refusal's `stop_details` — the
+	// same string the bare-string form carries.
+	Token string `json:"token" api:"required"`
+	// How a failing token affects the retry. `strict` (the default, and the
+	// bare-string behavior): a failing redemption is a 400 and the retry is not
+	// served. `best_effort`: the retry is served either way — a token-layer failure no
+	// longer rejects the request; the retry proceeds at normal price and the outcome
+	// is reported on the response's `usage.fallback_credit`. Two failures stay hard in
+	// both modes: a malformed token, and combining `fallback_credit_token` with
+	// `fallbacks`.
+	//
+	// Any of "strict", "best_effort".
+	Mode BetaFallbackCreditTokenParamMode `json:"mode,omitzero"`
+	paramObj
+}
+
+func (r BetaFallbackCreditTokenParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaFallbackCreditTokenParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaFallbackCreditTokenParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// How a failing token affects the retry. `strict` (the default, and the
+// bare-string behavior): a failing redemption is a 400 and the retry is not
+// served. `best_effort`: the retry is served either way — a token-layer failure no
+// longer rejects the request; the retry proceeds at normal price and the outcome
+// is reported on the response's `usage.fallback_credit`. Two failures stay hard in
+// both modes: a malformed token, and combining `fallback_credit_token` with
+// `fallbacks`.
+type BetaFallbackCreditTokenParamMode string
+
+const (
+	BetaFallbackCreditTokenParamModeStrict     BetaFallbackCreditTokenParamMode = "strict"
+	BetaFallbackCreditTokenParamModeBestEffort BetaFallbackCreditTokenParamMode = "best_effort"
+)
+
+// Outcome of the `fallback_credit_token` presented on this request.
+type BetaFallbackCreditUsage struct {
+	// Whether the fallback-credit reprice was applied to this response's billing.
+	//
+	// A union discriminated on `type`. `redeemed`: the retry is billed as if the
+	// conversation had been on the retry model all along — including when the
+	// resulting shift is zero because there was nothing to move. `not_applied`: no
+	// reprice was applied; the arm's `reason` says why.
+	Status BetaFallbackCreditUsageStatusUnion `json:"status" api:"required"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Status      respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaFallbackCreditUsage) RawJSON() string { return r.JSON.raw }
+func (r *BetaFallbackCreditUsage) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// BetaFallbackCreditUsageStatusUnion contains all possible properties and values
+// from [BetaFallbackCreditRedeemed], [BetaFallbackCreditNotApplied].
+//
+// Use the [BetaFallbackCreditUsageStatusUnion.AsAny] method to switch on the
+// variant.
+//
+// Use the methods beginning with 'As' to cast the union to one of its variants.
+type BetaFallbackCreditUsageStatusUnion struct {
+	// Any of "redeemed", "not_applied".
+	Type string `json:"type"`
+	// This field is from variant [BetaFallbackCreditNotApplied].
+	Reason BetaFallbackCreditNotAppliedReason `json:"reason"`
+	// This field is from variant [BetaFallbackCreditNotApplied].
+	RemoveToRedeem []string `json:"remove_to_redeem"`
+	JSON           struct {
+		Type           respjson.Field
+		Reason         respjson.Field
+		RemoveToRedeem respjson.Field
+		raw            string
+	} `json:"-"`
+}
+
+// anyBetaFallbackCreditUsageStatus is implemented by each variant of
+// [BetaFallbackCreditUsageStatusUnion] to add type safety for the return type of
+// [BetaFallbackCreditUsageStatusUnion.AsAny]
+type anyBetaFallbackCreditUsageStatus interface {
+	implBetaFallbackCreditUsageStatusUnion()
+}
+
+func (BetaFallbackCreditRedeemed) implBetaFallbackCreditUsageStatusUnion()   {}
+func (BetaFallbackCreditNotApplied) implBetaFallbackCreditUsageStatusUnion() {}
+
+// Use the following switch statement to find the correct variant
+//
+//	switch variant := BetaFallbackCreditUsageStatusUnion.AsAny().(type) {
+//	case anthropic.BetaFallbackCreditRedeemed:
+//	case anthropic.BetaFallbackCreditNotApplied:
+//	default:
+//	  fmt.Errorf("no variant present")
+//	}
+func (u BetaFallbackCreditUsageStatusUnion) AsAny() anyBetaFallbackCreditUsageStatus {
+	switch u.Type {
+	case "redeemed":
+		return u.AsRedeemed()
+	case "not_applied":
+		return u.AsNotApplied()
+	}
+	return nil
+}
+
+func (u BetaFallbackCreditUsageStatusUnion) AsRedeemed() (v BetaFallbackCreditRedeemed) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaFallbackCreditUsageStatusUnion) AsNotApplied() (v BetaFallbackCreditNotApplied) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+// Returns the unmodified JSON received from the API
+func (u BetaFallbackCreditUsageStatusUnion) RawJSON() string { return u.JSON.raw }
+
+func (r *BetaFallbackCreditUsageStatusUnion) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Identifies one hop of a fallback transition.
+type BetaFallbackInfo struct {
+	// The model that will complete your prompt.
+	//
+	// See [models](https://docs.anthropic.com/en/docs/models-overview) for additional
+	// details and options.
+	Model Model `json:"model" api:"required"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Model       respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaFallbackInfo) RawJSON() string { return r.JSON.raw }
+func (r *BetaFallbackInfo) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Identifies one hop of a fallback transition.
+//
+// The property Model is required.
+type BetaFallbackInfoParam struct {
+	// The model that will complete your prompt.
+	//
+	// See [models](https://docs.anthropic.com/en/docs/models-overview) for additional
+	// details and options.
+	Model Model `json:"model,omitzero" api:"required"`
+	paramObj
+}
+
+func (r BetaFallbackInfoParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaFallbackInfoParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaFallbackInfoParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Token usage for the fallback-model attempt of a server-side fallback request.
+//
+// The terminal entry of a fallback-served turn: when a fallback hop's output is
+// the returned message, the entry for the iteration that completed it carries this
+// type in place of `message`. A declined hop and the serving hop's earlier
+// tool-loop iterations produce `message` entries. Whether a fallback model served
+// the response is signalled by the presence of this entry in `usage.iterations`.
+type BetaFallbackMessageIterationUsage struct {
+	// Breakdown of cached tokens by TTL
+	CacheCreation BetaCacheCreation `json:"cache_creation" api:"required"`
+	// The number of input tokens used to create the cache entry.
+	CacheCreationInputTokens int64 `json:"cache_creation_input_tokens" api:"required"`
+	// The number of input tokens read from the cache.
+	CacheReadInputTokens int64 `json:"cache_read_input_tokens" api:"required"`
+	// The number of input tokens which were used.
+	InputTokens int64 `json:"input_tokens" api:"required"`
+	// The model that will complete your prompt.
+	//
+	// See [models](https://docs.anthropic.com/en/docs/models-overview) for additional
+	// details and options.
+	Model Model `json:"model" api:"required"`
+	// The number of output tokens which were used.
+	OutputTokens int64 `json:"output_tokens" api:"required"`
+	// Usage for the fallback-model attempt that served the response
+	Type constant.FallbackMessage `json:"type" default:"fallback_message"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		CacheCreation            respjson.Field
+		CacheCreationInputTokens respjson.Field
+		CacheReadInputTokens     respjson.Field
+		InputTokens              respjson.Field
+		Model                    respjson.Field
+		OutputTokens             respjson.Field
+		Type                     respjson.Field
+		ExtraFields              map[string]respjson.Field
+		raw                      string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaFallbackMessageIterationUsage) RawJSON() string { return r.JSON.raw }
+func (r *BetaFallbackMessageIterationUsage) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// One entry in the `fallbacks` chain on a `/v1/messages` request.
+//
+// `model` is required. The override fields (`max_tokens`, `thinking`,
+// `output_config`, and `speed`) set the corresponding parameter for this attempt
+// only and are validated as if the request were made to `model`. Any other key is
+// rejected at parse time.
+//
+// The property Model is required.
+type BetaFallbackParam struct {
+	// The model that will complete your prompt.
+	//
+	// See [models](https://docs.anthropic.com/en/docs/models-overview) for additional
+	// details and options.
+	Model     Model            `json:"model,omitzero" api:"required"`
+	MaxTokens param.Opt[int64] `json:"max_tokens,omitzero"`
+	// Inference speed mode. `fast` provides significantly faster output token
+	// generation at premium pricing. Not all models support `fast`; invalid
+	// combinations are rejected at create time.
+	//
+	// Any of "standard", "fast".
+	Speed        BetaFallbackParamSpeed         `json:"speed,omitzero"`
+	Thinking     BetaFallbackParamThinkingUnion `json:"thinking,omitzero"`
+	OutputConfig BetaOutputConfigParam          `json:"output_config,omitzero"`
+	ExtraFields  map[string]any                 `json:"-" api:"extrafields"`
+	paramObj
+}
+
+func (r BetaFallbackParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaFallbackParam
+	return param.MarshalWithExtras(r, (*shadow)(&r), r.ExtraFields)
+}
+func (r *BetaFallbackParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Inference speed mode. `fast` provides significantly faster output token
+// generation at premium pricing. Not all models support `fast`; invalid
+// combinations are rejected at create time.
+type BetaFallbackParamSpeed string
+
+const (
+	BetaFallbackParamSpeedStandard BetaFallbackParamSpeed = "standard"
+	BetaFallbackParamSpeedFast     BetaFallbackParamSpeed = "fast"
+)
+
+// Only one field can be non-zero.
+//
+// Use [param.IsOmitted] to confirm if a field is set.
+type BetaFallbackParamThinkingUnion struct {
+	OfEnabled      *BetaThinkingConfigEnabledParam      `json:",omitzero,inline"`
+	OfDisabled     *BetaThinkingConfigDisabledParam     `json:",omitzero,inline"`
+	OfBetweenTools *BetaThinkingConfigBetweenToolsParam `json:",omitzero,inline"`
+	OfAdaptive     *BetaThinkingConfigAdaptiveParam     `json:",omitzero,inline"`
+	paramUnion
+}
+
+func (u BetaFallbackParamThinkingUnion) MarshalJSON() ([]byte, error) {
+	return param.MarshalUnion(u, u.OfEnabled, u.OfDisabled, u.OfBetweenTools, u.OfAdaptive)
+}
+func (u *BetaFallbackParamThinkingUnion) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, u)
+}
+
+func (u *BetaFallbackParamThinkingUnion) asAny() any {
+	if !param.IsOmitted(u.OfEnabled) {
+		return u.OfEnabled
+	} else if !param.IsOmitted(u.OfDisabled) {
+		return u.OfDisabled
+	} else if !param.IsOmitted(u.OfBetweenTools) {
+		return u.OfBetweenTools
+	} else if !param.IsOmitted(u.OfAdaptive) {
+		return u.OfAdaptive
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u BetaFallbackParamThinkingUnion) GetBudgetTokens() *int64 {
+	if vt := u.OfEnabled; vt != nil {
+		return &vt.BudgetTokens
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u BetaFallbackParamThinkingUnion) GetType() *string {
+	if vt := u.OfEnabled; vt != nil {
+		return paramutil.AddrOrDefault(vt.Type)
+	} else if vt := u.OfDisabled; vt != nil {
+		return paramutil.AddrOrDefault(vt.Type)
+	} else if vt := u.OfBetweenTools; vt != nil {
+		return paramutil.AddrOrDefault(vt.Type)
+	} else if vt := u.OfAdaptive; vt != nil {
+		return paramutil.AddrOrDefault(vt.Type)
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u BetaFallbackParamThinkingUnion) GetDisplay() *string {
+	if vt := u.OfEnabled; vt != nil {
+		return (*string)(&vt.Display)
+	} else if vt := u.OfAdaptive; vt != nil {
+		return (*string)(&vt.Display)
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's BlockBinding property, if present.
+func (u BetaFallbackParamThinkingUnion) GetBlockBinding() *BetaThinkingBlockBindingParam {
+	if vt := u.OfEnabled; vt != nil {
+		return &vt.BlockBinding
+	} else if vt := u.OfAdaptive; vt != nil {
+		return &vt.BlockBinding
+	}
+	return nil
+}
+
+func init() {
+	apijson.RegisterUnion[BetaFallbackParamThinkingUnion](
+		"type",
+		apijson.Discriminator[BetaThinkingConfigEnabledParam]("enabled"),
+		apijson.Discriminator[BetaThinkingConfigDisabledParam]("disabled"),
+		apijson.Discriminator[BetaThinkingConfigBetweenToolsParam]("between_tools"),
+		apijson.Discriminator[BetaThinkingConfigAdaptiveParam]("adaptive"),
+	)
+}
+
+// The `from` model declined for policy reasons.
+type BetaFallbackRefusalTrigger struct {
+	// The policy category that triggered the `from` model's refusal at this hop.
+	// `null` when the refusal doesn't map to a named category. Same vocabulary as
+	// `stop_details.category`.
+	//
+	// Any of "cyber", "bio", "frontier_llm", "reasoning_extraction", "general_harms".
+	Category BetaFallbackRefusalTriggerCategory `json:"category" api:"required"`
+	Type     constant.Refusal                   `json:"type" default:"refusal"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Category    respjson.Field
+		Type        respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaFallbackRefusalTrigger) RawJSON() string { return r.JSON.raw }
+func (r *BetaFallbackRefusalTrigger) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// The policy category that triggered the `from` model's refusal at this hop.
+// `null` when the refusal doesn't map to a named category. Same vocabulary as
+// `stop_details.category`.
+type BetaFallbackRefusalTriggerCategory string
+
+const (
+	// The request could enable cyber harm, such as malware or exploit development.
+	// Benign cybersecurity work can also trigger this category.
+	BetaFallbackRefusalTriggerCategoryCyber BetaFallbackRefusalTriggerCategory = "cyber"
+	// The request could enable biological harm, such as dangerous lab methods.
+	// Beneficial life sciences work can also trigger this category.
+	BetaFallbackRefusalTriggerCategoryBio BetaFallbackRefusalTriggerCategory = "bio"
+	// The request could assist the development of competing AI models, which is
+	// restricted under
+	// [Anthropic's commercial terms](https://www.anthropic.com/legal/commercial-terms).
+	// Benign machine learning work can also trigger this category.
+	BetaFallbackRefusalTriggerCategoryFrontierLLM BetaFallbackRefusalTriggerCategory = "frontier_llm"
+	// The request asks the model to reproduce its internal reasoning in the response
+	// text. To get reasoning in a structured form instead, use
+	// [adaptive thinking](https://platform.claude.com/docs/en/build-with-claude/adaptive-thinking).
+	BetaFallbackRefusalTriggerCategoryReasoningExtraction BetaFallbackRefusalTriggerCategory = "reasoning_extraction"
+	// The request could be related to an area that was determined as harmful. Benign
+	// work might sometimes trigger this category.
+	BetaFallbackRefusalTriggerCategoryGeneralHarms BetaFallbackRefusalTriggerCategory = "general_harms"
+)
+
+func BetaFallbacksParamOfDefault() BetaFallbacksParamUnion {
+	return BetaFallbacksParamUnion{OfDefault: constant.ValueOf[constant.Default]()}
+}
+
+// Only one field can be non-zero.
+//
+// Use [param.IsOmitted] to confirm if a field is set.
+type BetaFallbacksParamUnion struct {
+	OfBetaFallbackArray []BetaFallbackParam `json:",omitzero,inline"`
+	// Construct this variant with constant.ValueOf[constant.Default]()
+	OfDefault constant.Default `json:",omitzero,inline"`
+	paramUnion
+}
+
+func (u BetaFallbacksParamUnion) MarshalJSON() ([]byte, error) {
+	return param.MarshalUnion(u, u.OfBetaFallbackArray, u.OfDefault)
+}
+func (u *BetaFallbacksParamUnion) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, u)
+}
+
+func (u *BetaFallbacksParamUnion) asAny() any {
+	if !param.IsOmitted(u.OfBetaFallbackArray) {
+		return &u.OfBetaFallbackArray
+	} else if !param.IsOmitted(u.OfDefault) {
+		return &u.OfDefault
+	}
+	return nil
+}
+
 // The properties FileID, Type are required.
 type BetaFileDocumentSourceParam struct {
-	FileID string `json:"file_id,required"`
+	FileID string `json:"file_id" api:"required"`
 	// This field can be elided, and will marshal its zero value as "file".
-	Type constant.File `json:"type,required"`
+	Type constant.File `json:"type" default:"file"`
 	paramObj
 }
 
@@ -3967,9 +12868,9 @@ func (r *BetaFileDocumentSourceParam) UnmarshalJSON(data []byte) error {
 
 // The properties FileID, Type are required.
 type BetaFileImageSourceParam struct {
-	FileID string `json:"file_id,required"`
+	FileID string `json:"file_id" api:"required"`
 	// This field can be elided, and will marshal its zero value as "file".
-	Type constant.File `json:"type,required"`
+	Type constant.File `json:"type" default:"file"`
 	paramObj
 }
 
@@ -3983,11 +12884,16 @@ func (r *BetaFileImageSourceParam) UnmarshalJSON(data []byte) error {
 
 // The properties Source, Type are required.
 type BetaImageBlockParam struct {
-	Source BetaImageBlockParamSourceUnion `json:"source,omitzero,required"`
+	Source BetaImageBlockParamSourceUnion `json:"source,omitzero" api:"required"`
 	// Create a cache control breakpoint at this content block.
 	CacheControl BetaCacheControlEphemeralParam `json:"cache_control,omitzero"`
+	// Configures the transformations the server applies to this image before the model
+	// observes it. Each key names a condition the server transforms images for; its
+	// value selects the transformation applied. Omitted keys keep their default
+	// behavior, and an empty object is equivalent to omitting the field.
+	Transformations BetaImageTransformationsParam `json:"transformations,omitzero"`
 	// This field can be elided, and will marshal its zero value as "image".
-	Type constant.Image `json:"type,required"`
+	Type constant.Image `json:"type" default:"image"`
 	paramObj
 }
 
@@ -4062,18 +12968,65 @@ func (u BetaImageBlockParamSourceUnion) GetFileID() *string {
 // Returns a pointer to the underlying variant's property, if present.
 func (u BetaImageBlockParamSourceUnion) GetType() *string {
 	if vt := u.OfBase64; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfURL; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfFile; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	}
 	return nil
 }
 
+func init() {
+	apijson.RegisterUnion[BetaImageBlockParamSourceUnion](
+		"type",
+		apijson.Discriminator[BetaBase64ImageSourceParam]("base64"),
+		apijson.Discriminator[BetaURLImageSourceParam]("url"),
+		apijson.Discriminator[BetaFileImageSourceParam]("file"),
+	)
+}
+
+// Configures the transformations the server applies to this image before the model
+// observes it. Each key names a condition the server transforms images for; its
+// value selects the transformation applied. Omitted keys keep their default
+// behavior, and an empty object is equivalent to omitting the field.
+type BetaImageTransformationsParam struct {
+	// What the server does when this image exceeds the model's maximum image size.
+	// `"downsize"` (the default) scales the image down to fit, which changes the
+	// dimensions the model observes without telling you. `"error"` instead rejects the
+	// request with a 400 error naming the image's dimensions and the largest
+	// dimensions that fit, so you can scale the image deliberately — your image is
+	// never silently scaled down.
+	//
+	// Any of "downsize", "error".
+	OversizedImage BetaImageTransformationsParamOversizedImage `json:"oversized_image,omitzero"`
+	paramObj
+}
+
+func (r BetaImageTransformationsParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaImageTransformationsParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaImageTransformationsParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// What the server does when this image exceeds the model's maximum image size.
+// `"downsize"` (the default) scales the image down to fit, which changes the
+// dimensions the model observes without telling you. `"error"` instead rejects the
+// request with a 400 error naming the image's dimensions and the largest
+// dimensions that fit, so you can scale the image deliberately — your image is
+// never silently scaled down.
+type BetaImageTransformationsParamOversizedImage string
+
+const (
+	BetaImageTransformationsParamOversizedImageDownsize BetaImageTransformationsParamOversizedImage = "downsize"
+	BetaImageTransformationsParamOversizedImageError    BetaImageTransformationsParamOversizedImage = "error"
+)
+
 type BetaInputJSONDelta struct {
-	PartialJSON string                  `json:"partial_json,required"`
-	Type        constant.InputJSONDelta `json:"type,required"`
+	PartialJSON string                  `json:"partial_json" api:"required"`
+	Type        constant.InputJSONDelta `json:"type" default:"input_json_delta"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		PartialJSON respjson.Field
@@ -4091,9 +13044,9 @@ func (r *BetaInputJSONDelta) UnmarshalJSON(data []byte) error {
 
 // The properties Type, Value are required.
 type BetaInputTokensClearAtLeastParam struct {
-	Value int64 `json:"value,required"`
+	Value int64 `json:"value" api:"required"`
 	// This field can be elided, and will marshal its zero value as "input_tokens".
-	Type constant.InputTokens `json:"type,required"`
+	Type constant.InputTokens `json:"type" default:"input_tokens"`
 	paramObj
 }
 
@@ -4107,9 +13060,9 @@ func (r *BetaInputTokensClearAtLeastParam) UnmarshalJSON(data []byte) error {
 
 // The properties Type, Value are required.
 type BetaInputTokensTriggerParam struct {
-	Value int64 `json:"value,required"`
+	Value int64 `json:"value" api:"required"`
 	// This field can be elided, and will marshal its zero value as "input_tokens".
-	Type constant.InputTokens `json:"type,required"`
+	Type constant.InputTokens `json:"type" default:"input_tokens"`
 	paramObj
 }
 
@@ -4121,10 +13074,78 @@ func (r *BetaInputTokensTriggerParam) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
+// BetaInputTransformationUnion contains all possible properties and values from
+// [BetaThinkingDroppedInputTransformation],
+// [BetaThinkingMismatchAllowedInputTransformation].
+//
+// Use the [BetaInputTransformationUnion.AsAny] method to switch on the variant.
+//
+// Use the methods beginning with 'As' to cast the union to one of its variants.
+type BetaInputTransformationUnion struct {
+	Path   string `json:"path"`
+	Reason string `json:"reason"`
+	// Any of "thinking_dropped", "thinking_mismatch_allowed".
+	Type string `json:"type"`
+	JSON struct {
+		Path   respjson.Field
+		Reason respjson.Field
+		Type   respjson.Field
+		raw    string
+	} `json:"-"`
+}
+
+// anyBetaInputTransformation is implemented by each variant of
+// [BetaInputTransformationUnion] to add type safety for the return type of
+// [BetaInputTransformationUnion.AsAny]
+type anyBetaInputTransformation interface {
+	implBetaInputTransformationUnion()
+}
+
+func (BetaThinkingDroppedInputTransformation) implBetaInputTransformationUnion()         {}
+func (BetaThinkingMismatchAllowedInputTransformation) implBetaInputTransformationUnion() {}
+
+// Use the following switch statement to find the correct variant
+//
+//	switch variant := BetaInputTransformationUnion.AsAny().(type) {
+//	case anthropic.BetaThinkingDroppedInputTransformation:
+//	case anthropic.BetaThinkingMismatchAllowedInputTransformation:
+//	default:
+//	  fmt.Errorf("no variant present")
+//	}
+func (u BetaInputTransformationUnion) AsAny() anyBetaInputTransformation {
+	switch u.Type {
+	case "thinking_dropped":
+		return u.AsThinkingDropped()
+	case "thinking_mismatch_allowed":
+		return u.AsThinkingMismatchAllowed()
+	}
+	return nil
+}
+
+func (u BetaInputTransformationUnion) AsThinkingDropped() (v BetaThinkingDroppedInputTransformation) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaInputTransformationUnion) AsThinkingMismatchAllowed() (v BetaThinkingMismatchAllowedInputTransformation) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+// Returns the unmodified JSON received from the API
+func (u BetaInputTransformationUnion) RawJSON() string { return u.JSON.raw }
+
+func (r *BetaInputTransformationUnion) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
 type BetaIterationsUsage []BetaIterationsUsageItemUnion
 
 // BetaIterationsUsageItemUnion contains all possible properties and values from
-// [BetaMessageIterationUsage], [BetaCompactionIterationUsage].
+// [BetaMessageIterationUsage], [BetaCompactionIterationUsage],
+// [BetaAdvisorMessageIterationUsage], [BetaFallbackMessageIterationUsage].
+//
+// Use the [BetaIterationsUsageItemUnion.AsAny] method to switch on the variant.
 //
 // Use the methods beginning with 'As' to cast the union to one of its variants.
 type BetaIterationsUsageItemUnion struct {
@@ -4133,25 +13154,75 @@ type BetaIterationsUsageItemUnion struct {
 	CacheCreationInputTokens int64             `json:"cache_creation_input_tokens"`
 	CacheReadInputTokens     int64             `json:"cache_read_input_tokens"`
 	InputTokens              int64             `json:"input_tokens"`
-	OutputTokens             int64             `json:"output_tokens"`
-	Type                     string            `json:"type"`
-	JSON                     struct {
+	// This field is from variant [BetaMessageIterationUsage].
+	Model        Model `json:"model"`
+	OutputTokens int64 `json:"output_tokens"`
+	// Any of "message", "compaction", "advisor_message", "fallback_message".
+	Type string `json:"type"`
+	JSON struct {
 		CacheCreation            respjson.Field
 		CacheCreationInputTokens respjson.Field
 		CacheReadInputTokens     respjson.Field
 		InputTokens              respjson.Field
+		Model                    respjson.Field
 		OutputTokens             respjson.Field
 		Type                     respjson.Field
 		raw                      string
 	} `json:"-"`
 }
 
-func (u BetaIterationsUsageItemUnion) AsMessageIterationUsage() (v BetaMessageIterationUsage) {
+// anyBetaIterationsUsageItem is implemented by each variant of
+// [BetaIterationsUsageItemUnion] to add type safety for the return type of
+// [BetaIterationsUsageItemUnion.AsAny]
+type anyBetaIterationsUsageItem interface {
+	implBetaIterationsUsageItemUnion()
+}
+
+func (BetaMessageIterationUsage) implBetaIterationsUsageItemUnion()         {}
+func (BetaCompactionIterationUsage) implBetaIterationsUsageItemUnion()      {}
+func (BetaAdvisorMessageIterationUsage) implBetaIterationsUsageItemUnion()  {}
+func (BetaFallbackMessageIterationUsage) implBetaIterationsUsageItemUnion() {}
+
+// Use the following switch statement to find the correct variant
+//
+//	switch variant := BetaIterationsUsageItemUnion.AsAny().(type) {
+//	case anthropic.BetaMessageIterationUsage:
+//	case anthropic.BetaCompactionIterationUsage:
+//	case anthropic.BetaAdvisorMessageIterationUsage:
+//	case anthropic.BetaFallbackMessageIterationUsage:
+//	default:
+//	  fmt.Errorf("no variant present")
+//	}
+func (u BetaIterationsUsageItemUnion) AsAny() anyBetaIterationsUsageItem {
+	switch u.Type {
+	case "message":
+		return u.AsMessage()
+	case "compaction":
+		return u.AsCompaction()
+	case "advisor_message":
+		return u.AsAdvisorMessage()
+	case "fallback_message":
+		return u.AsFallbackMessage()
+	}
+	return nil
+}
+
+func (u BetaIterationsUsageItemUnion) AsMessage() (v BetaMessageIterationUsage) {
 	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
 	return
 }
 
-func (u BetaIterationsUsageItemUnion) AsCompactionIterationUsage() (v BetaCompactionIterationUsage) {
+func (u BetaIterationsUsageItemUnion) AsCompaction() (v BetaCompactionIterationUsage) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaIterationsUsageItemUnion) AsAdvisorMessage() (v BetaAdvisorMessageIterationUsage) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaIterationsUsageItemUnion) AsFallbackMessage() (v BetaFallbackMessageIterationUsage) {
 	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
 	return
 }
@@ -4163,21 +13234,111 @@ func (r *BetaIterationsUsageItemUnion) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
+// BetaJSONOutputFormatParam configures JSON structured output for a message request.
+// The preferred usage is to pass a pointer to a Go struct as Schema. The SDK will
+// auto-generate the JSON schema on the wire and auto-parse the response back into
+// the struct after the request completes:
+//
+//	var result MyStruct
+//	msg, _ := client.Beta.Messages.New(ctx, anthropic.BetaMessageNewParams{
+//	    OutputConfig: anthropic.BetaOutputConfigParam{
+//	        Format: anthropic.BetaJSONOutputFormatParam{Schema: &result},
+//	    },
+//	    ...
+//	})
+//
+// For streaming, call ParseOutput after accumulating the message:
+//
+//	msg.ParseOutput(&result)
+//
 // The properties Schema, Type are required.
 type BetaJSONOutputFormatParam struct {
-	// The JSON schema of the format
-	Schema map[string]any `json:"schema,omitzero,required"`
+	// The JSON schema of the format.
+	//
+	// This can be a map[string]any, json.RawMessage, or a pointer to a Go struct.
+	// When a struct pointer is provided, the SDK automatically generates the JSON
+	// schema on the wire and can auto-parse the response back into the struct.
+	// A struct pointer is preferred over map[string]any because it provides
+	// auto-parsing and type safety. If you already have a JSON schema as bytes,
+	// use json.RawMessage to avoid unnecessary marshaling overhead.
+	//
+	// Set the schema on either BetaMessageNewParams.OutputConfig.Format or the
+	// deprecated BetaMessageNewParams.OutputFormat, not both. If both carry a struct
+	// pointer, OutputConfig.Format wins for auto-parse.
+	Schema any `json:"schema,omitzero" api:"required"`
 	// This field can be elided, and will marshal its zero value as "json_schema".
-	Type constant.JSONSchema `json:"type,required"`
+	Type constant.JSONSchema `json:"type" default:"json_schema"`
 	paramObj
 }
 
 func (r BetaJSONOutputFormatParam) MarshalJSON() (data []byte, err error) {
+	// Convert struct pointers and maps to json.RawMessage so the wire
+	// payload contains a JSON schema, not the struct's field values.
+	// Value receiver keeps the caller's Schema intact for auto-parse.
+	if r.Schema != nil {
+		raw, e := schemaToRaw(r.Schema)
+		if e != nil {
+			return nil, e
+		}
+		if raw != nil {
+			r.Schema = raw
+		}
+	}
 	type shadow BetaJSONOutputFormatParam
 	return param.MarshalObject(r, (*shadow)(&r))
 }
 func (r *BetaJSONOutputFormatParam) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
+}
+
+// A tool as an MCP server lists it: its name on that server, its description, and
+// its input schema.
+type BetaMCPTool struct {
+	InputSchema map[string]any `json:"input_schema" api:"required"`
+	Name        string         `json:"name" api:"required"`
+	Description string         `json:"description"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		InputSchema respjson.Field
+		Name        respjson.Field
+		Description respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaMCPTool) RawJSON() string { return r.JSON.raw }
+func (r *BetaMCPTool) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Configuration for a specific tool in an MCP toolset.
+type BetaMCPToolConfig struct {
+	DeferLoading bool `json:"defer_loading"`
+	Enabled      bool `json:"enabled"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaMCPToolConfig) RawJSON() string { return r.JSON.raw }
+func (r *BetaMCPToolConfig) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaMCPToolConfig to a BetaMCPToolConfigParam.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaMCPToolConfigParam.Overrides()
+func (r BetaMCPToolConfig) ToParam() BetaMCPToolConfigParam {
+	return param.Override[BetaMCPToolConfigParam](json.RawMessage(r.RawJSON()))
 }
 
 // Configuration for a specific tool in an MCP toolset.
@@ -4196,6 +13357,35 @@ func (r *BetaMCPToolConfigParam) UnmarshalJSON(data []byte) error {
 }
 
 // Default configuration for tools in an MCP toolset.
+type BetaMCPToolDefaultConfig struct {
+	DeferLoading bool `json:"defer_loading"`
+	Enabled      bool `json:"enabled"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		ExtraFields  map[string]respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaMCPToolDefaultConfig) RawJSON() string { return r.JSON.raw }
+func (r *BetaMCPToolDefaultConfig) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaMCPToolDefaultConfig to a
+// BetaMCPToolDefaultConfigParam.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaMCPToolDefaultConfigParam.Overrides()
+func (r BetaMCPToolDefaultConfig) ToParam() BetaMCPToolDefaultConfigParam {
+	return param.Override[BetaMCPToolDefaultConfigParam](json.RawMessage(r.RawJSON()))
+}
+
+// Default configuration for tools in an MCP toolset.
 type BetaMCPToolDefaultConfigParam struct {
 	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
 	Enabled      param.Opt[bool] `json:"enabled,omitzero"`
@@ -4210,11 +13400,114 @@ func (r *BetaMCPToolDefaultConfigParam) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
+// The tool listing the server fetched from an MCP server while producing this
+// response. Send the assistant message back unchanged, this block included, so
+// later requests use this listing instead of asking the MCP server again.
+type BetaMCPToolListingBlock struct {
+	MCPServerName string                  `json:"mcp_server_name" api:"required"`
+	Tools         []BetaMCPTool           `json:"tools" api:"required"`
+	Type          constant.MCPToolListing `json:"type" default:"mcp_tool_listing"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		MCPServerName respjson.Field
+		Tools         respjson.Field
+		Type          respjson.Field
+		ExtraFields   map[string]respjson.Field
+		raw           string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaMCPToolListingBlock) RawJSON() string { return r.JSON.raw }
+func (r *BetaMCPToolListingBlock) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// The tool listing an MCP server returned while an earlier response was produced,
+// as that response carried it. Send the assistant message back unchanged, this
+// block included, and the server uses this listing for the matching `mcp_toolset`
+// instead of asking the MCP server again.
+//
+// The properties MCPServerName, Tools, Type are required.
+type BetaMCPToolListingBlockParam struct {
+	// The name of the MCP server this listing came from, as `mcp_servers` declares it.
+	MCPServerName string `json:"mcp_server_name" api:"required"`
+	// The server's tools, exactly as the response listed them.
+	Tools []BetaMCPToolParam `json:"tools,omitzero" api:"required"`
+	// This field can be elided, and will marshal its zero value as "mcp_tool_listing".
+	Type constant.MCPToolListing `json:"type" default:"mcp_tool_listing"`
+	paramObj
+}
+
+func (r BetaMCPToolListingBlockParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaMCPToolListingBlockParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaMCPToolListingBlockParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// A tool as an MCP server lists it: its name on that server, its description, and
+// its input schema.
+type BetaMCPToolParamResp struct {
+	// The tool's input schema as the MCP server lists it, verbatim.
+	InputSchema map[string]any `json:"input_schema" api:"required"`
+	// The tool's name as the MCP server lists it (not prefixed with the server name).
+	Name string `json:"name" api:"required"`
+	// The tool's description as the MCP server lists it.
+	Description string `json:"description" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		InputSchema respjson.Field
+		Name        respjson.Field
+		Description respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaMCPToolParamResp) RawJSON() string { return r.JSON.raw }
+func (r *BetaMCPToolParamResp) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaMCPToolParamResp to a BetaMCPToolParam.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaMCPToolParam.Overrides()
+func (r BetaMCPToolParamResp) ToParam() BetaMCPToolParam {
+	return param.Override[BetaMCPToolParam](json.RawMessage(r.RawJSON()))
+}
+
+// A tool as an MCP server lists it: its name on that server, its description, and
+// its input schema.
+//
+// The properties InputSchema, Name are required.
+type BetaMCPToolParam struct {
+	// The tool's input schema as the MCP server lists it, verbatim.
+	InputSchema map[string]any `json:"input_schema,omitzero" api:"required"`
+	// The tool's name as the MCP server lists it (not prefixed with the server name).
+	Name string `json:"name" api:"required"`
+	// The tool's description as the MCP server lists it.
+	Description param.Opt[string] `json:"description,omitzero"`
+	paramObj
+}
+
+func (r BetaMCPToolParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaMCPToolParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaMCPToolParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
 type BetaMCPToolResultBlock struct {
-	Content   BetaMCPToolResultBlockContentUnion `json:"content,required"`
-	IsError   bool                               `json:"is_error,required"`
-	ToolUseID string                             `json:"tool_use_id,required"`
-	Type      constant.MCPToolResult             `json:"type,required"`
+	Content   BetaMCPToolResultBlockContentUnion `json:"content" api:"required"`
+	IsError   bool                               `json:"is_error" api:"required"`
+	ToolUseID string                             `json:"tool_use_id" api:"required"`
+	Type      constant.MCPToolResult             `json:"type" default:"mcp_tool_result"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		Content     respjson.Field
@@ -4270,13 +13563,13 @@ func (r *BetaMCPToolResultBlockContentUnion) UnmarshalJSON(data []byte) error {
 }
 
 type BetaMCPToolUseBlock struct {
-	ID    string `json:"id,required"`
-	Input any    `json:"input,required"`
+	ID    string `json:"id" api:"required"`
+	Input any    `json:"input" api:"required"`
 	// The name of the MCP tool
-	Name string `json:"name,required"`
+	Name string `json:"name" api:"required"`
 	// The name of the MCP server
-	ServerName string              `json:"server_name,required"`
-	Type       constant.MCPToolUse `json:"type,required"`
+	ServerName string              `json:"server_name" api:"required"`
+	Type       constant.MCPToolUse `json:"type" default:"mcp_tool_use"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		ID          respjson.Field
@@ -4297,15 +13590,15 @@ func (r *BetaMCPToolUseBlock) UnmarshalJSON(data []byte) error {
 
 // The properties ID, Input, Name, ServerName, Type are required.
 type BetaMCPToolUseBlockParam struct {
-	ID    string `json:"id,required"`
-	Input any    `json:"input,omitzero,required"`
-	Name  string `json:"name,required"`
+	ID    string `json:"id" api:"required"`
+	Input any    `json:"input,omitzero" api:"required"`
+	Name  string `json:"name" api:"required"`
 	// The name of the MCP server
-	ServerName string `json:"server_name,required"`
+	ServerName string `json:"server_name" api:"required"`
 	// Create a cache control breakpoint at this content block.
 	CacheControl BetaCacheControlEphemeralParam `json:"cache_control,omitzero"`
 	// This field can be elided, and will marshal its zero value as "mcp_tool_use".
-	Type constant.MCPToolUse `json:"type,required"`
+	Type constant.MCPToolUse `json:"type" default:"mcp_tool_use"`
 	paramObj
 }
 
@@ -4321,19 +13614,71 @@ func (r *BetaMCPToolUseBlockParam) UnmarshalJSON(data []byte) error {
 //
 // Allows configuring enabled status and defer_loading for all tools from an MCP
 // server, with optional per-tool overrides.
+type BetaMCPToolset struct {
+	// Name of the MCP server to configure tools for
+	MCPServerName string              `json:"mcp_server_name" api:"required"`
+	Type          constant.MCPToolset `json:"type" default:"mcp_toolset"`
+	// Create a cache control breakpoint at this content block.
+	CacheControl BetaCacheControlEphemeral `json:"cache_control" api:"nullable"`
+	// Configuration overrides for specific tools, keyed by tool name
+	Configs map[string]BetaMCPToolConfig `json:"configs" api:"nullable"`
+	// Default configuration applied to all tools from this server
+	DefaultConfig BetaMCPToolDefaultConfig `json:"default_config"`
+	// The server's tool listing, pinned: when present, the server is not asked for its
+	// tools before sampling and exactly these entries, with `default_config` and
+	// `configs` applied, are the toolset's tools. Copy it from the `mcp_tool_listing`
+	// block of an earlier response.
+	Tools []BetaMCPToolParamResp `json:"tools" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		MCPServerName respjson.Field
+		Type          respjson.Field
+		CacheControl  respjson.Field
+		Configs       respjson.Field
+		DefaultConfig respjson.Field
+		Tools         respjson.Field
+		ExtraFields   map[string]respjson.Field
+		raw           string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaMCPToolset) RawJSON() string { return r.JSON.raw }
+func (r *BetaMCPToolset) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaMCPToolset to a BetaMCPToolsetParam.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaMCPToolsetParam.Overrides()
+func (r BetaMCPToolset) ToParam() BetaMCPToolsetParam {
+	return param.Override[BetaMCPToolsetParam](json.RawMessage(r.RawJSON()))
+}
+
+// Configuration for a group of tools from an MCP server.
+//
+// Allows configuring enabled status and defer_loading for all tools from an MCP
+// server, with optional per-tool overrides.
 //
 // The properties MCPServerName, Type are required.
 type BetaMCPToolsetParam struct {
 	// Name of the MCP server to configure tools for
-	MCPServerName string `json:"mcp_server_name,required"`
+	MCPServerName string `json:"mcp_server_name" api:"required"`
 	// Configuration overrides for specific tools, keyed by tool name
 	Configs map[string]BetaMCPToolConfigParam `json:"configs,omitzero"`
+	// The server's tool listing, pinned: when present, the server is not asked for its
+	// tools before sampling and exactly these entries, with `default_config` and
+	// `configs` applied, are the toolset's tools. Copy it from the `mcp_tool_listing`
+	// block of an earlier response.
+	Tools []BetaMCPToolParam `json:"tools,omitzero"`
 	// Create a cache control breakpoint at this content block.
 	CacheControl BetaCacheControlEphemeralParam `json:"cache_control,omitzero"`
 	// Default configuration applied to all tools from this server
 	DefaultConfig BetaMCPToolDefaultConfigParam `json:"default_config,omitzero"`
 	// This field can be elided, and will marshal its zero value as "mcp_toolset".
-	Type constant.MCPToolset `json:"type,required"`
+	Type constant.MCPToolset `json:"type" default:"mcp_toolset"`
 	paramObj
 }
 
@@ -4345,6 +13690,52 @@ func (r *BetaMCPToolsetParam) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
+type BetaMemoryTool20250818 struct {
+	// Name of the tool.
+	//
+	// This is how the tool will be called by the model and in `tool_use` blocks.
+	Name constant.Memory         `json:"name" default:"memory"`
+	Type constant.Memory20250818 `json:"type" default:"memory_20250818"`
+	// Any of "direct", "code_execution_20250825", "code_execution_20260120",
+	// "code_execution_20260521".
+	AllowedCallers []string `json:"allowed_callers"`
+	// Create a cache control breakpoint at this content block.
+	CacheControl BetaCacheControlEphemeral `json:"cache_control" api:"nullable"`
+	// If true, tool will not be included in initial system prompt. Only loaded when
+	// returned via tool_reference from tool search.
+	DeferLoading  bool             `json:"defer_loading"`
+	InputExamples []map[string]any `json:"input_examples"`
+	// When true, guarantees schema validation on tool names and inputs
+	Strict bool `json:"strict"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Name           respjson.Field
+		Type           respjson.Field
+		AllowedCallers respjson.Field
+		CacheControl   respjson.Field
+		DeferLoading   respjson.Field
+		InputExamples  respjson.Field
+		Strict         respjson.Field
+		ExtraFields    map[string]respjson.Field
+		raw            string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaMemoryTool20250818) RawJSON() string { return r.JSON.raw }
+func (r *BetaMemoryTool20250818) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaMemoryTool20250818 to a BetaMemoryTool20250818Param.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaMemoryTool20250818Param.Overrides()
+func (r BetaMemoryTool20250818) ToParam() BetaMemoryTool20250818Param {
+	return param.Override[BetaMemoryTool20250818Param](json.RawMessage(r.RawJSON()))
+}
+
 // The properties Name, Type are required.
 type BetaMemoryTool20250818Param struct {
 	// If true, tool will not be included in initial system prompt. Only loaded when
@@ -4352,7 +13743,8 @@ type BetaMemoryTool20250818Param struct {
 	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
 	// When true, guarantees schema validation on tool names and inputs
 	Strict param.Opt[bool] `json:"strict,omitzero"`
-	// Any of "direct", "code_execution_20250825", "code_execution_20260120".
+	// Any of "direct", "code_execution_20250825", "code_execution_20260120",
+	// "code_execution_20260521".
 	AllowedCallers []string `json:"allowed_callers,omitzero"`
 	// Create a cache control breakpoint at this content block.
 	CacheControl  BetaCacheControlEphemeralParam `json:"cache_control,omitzero"`
@@ -4362,9 +13754,9 @@ type BetaMemoryTool20250818Param struct {
 	// This is how the tool will be called by the model and in `tool_use` blocks.
 	//
 	// This field can be elided, and will marshal its zero value as "memory".
-	Name constant.Memory `json:"name,required"`
+	Name constant.Memory `json:"name" default:"memory"`
 	// This field can be elided, and will marshal its zero value as "memory_20250818".
-	Type constant.Memory20250818 `json:"type,required"`
+	Type constant.Memory20250818 `json:"type" default:"memory_20250818"`
 	paramObj
 }
 
@@ -4504,11 +13896,11 @@ func (r *BetaMemoryTool20250818CommandUnion) UnmarshalJSON(data []byte) error {
 
 type BetaMemoryTool20250818CreateCommand struct {
 	// Command type identifier
-	Command constant.Create `json:"command,required"`
+	Command constant.Create `json:"command" default:"create"`
 	// Content to write to the file
-	FileText string `json:"file_text,required"`
+	FileText string `json:"file_text" api:"required"`
 	// Path where the file should be created
-	Path string `json:"path,required"`
+	Path string `json:"path" api:"required"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		Command     respjson.Field
@@ -4527,9 +13919,9 @@ func (r *BetaMemoryTool20250818CreateCommand) UnmarshalJSON(data []byte) error {
 
 type BetaMemoryTool20250818DeleteCommand struct {
 	// Command type identifier
-	Command constant.Delete `json:"command,required"`
+	Command constant.Delete `json:"command" default:"delete"`
 	// Path to the file or directory to delete
-	Path string `json:"path,required"`
+	Path string `json:"path" api:"required"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		Command     respjson.Field
@@ -4547,13 +13939,13 @@ func (r *BetaMemoryTool20250818DeleteCommand) UnmarshalJSON(data []byte) error {
 
 type BetaMemoryTool20250818InsertCommand struct {
 	// Command type identifier
-	Command constant.Insert `json:"command,required"`
+	Command constant.Insert `json:"command" default:"insert"`
 	// Line number where text should be inserted
-	InsertLine int64 `json:"insert_line,required"`
+	InsertLine int64 `json:"insert_line" api:"required"`
 	// Text to insert at the specified line
-	InsertText string `json:"insert_text,required"`
+	InsertText string `json:"insert_text" api:"required"`
 	// Path to the file where text should be inserted
-	Path string `json:"path,required"`
+	Path string `json:"path" api:"required"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		Command     respjson.Field
@@ -4573,11 +13965,11 @@ func (r *BetaMemoryTool20250818InsertCommand) UnmarshalJSON(data []byte) error {
 
 type BetaMemoryTool20250818RenameCommand struct {
 	// Command type identifier
-	Command constant.Rename `json:"command,required"`
+	Command constant.Rename `json:"command" default:"rename"`
 	// New path for the file or directory
-	NewPath string `json:"new_path,required"`
+	NewPath string `json:"new_path" api:"required"`
 	// Current path of the file or directory
-	OldPath string `json:"old_path,required"`
+	OldPath string `json:"old_path" api:"required"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		Command     respjson.Field
@@ -4596,13 +13988,13 @@ func (r *BetaMemoryTool20250818RenameCommand) UnmarshalJSON(data []byte) error {
 
 type BetaMemoryTool20250818StrReplaceCommand struct {
 	// Command type identifier
-	Command constant.StrReplace `json:"command,required"`
+	Command constant.StrReplace `json:"command" default:"str_replace"`
 	// Text to replace with
-	NewStr string `json:"new_str,required"`
+	NewStr string `json:"new_str" api:"required"`
 	// Text to search for and replace
-	OldStr string `json:"old_str,required"`
+	OldStr string `json:"old_str" api:"required"`
 	// Path to the file where text should be replaced
-	Path string `json:"path,required"`
+	Path string `json:"path" api:"required"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		Command     respjson.Field
@@ -4622,9 +14014,9 @@ func (r *BetaMemoryTool20250818StrReplaceCommand) UnmarshalJSON(data []byte) err
 
 type BetaMemoryTool20250818ViewCommand struct {
 	// Command type identifier
-	Command constant.View `json:"command,required"`
+	Command constant.View `json:"command" default:"view"`
 	// Path to directory or file to view
-	Path string `json:"path,required"`
+	Path string `json:"path" api:"required"`
 	// Optional line range for viewing specific lines
 	ViewRange []int64 `json:"view_range"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
@@ -4647,10 +14039,11 @@ type BetaMessage struct {
 	// Unique object identifier.
 	//
 	// The format and length of IDs may change over time.
-	ID string `json:"id,required"`
-	// Information about the container used in the request (for the code execution
-	// tool)
-	Container BetaContainer `json:"container,required"`
+	ID string `json:"id" api:"required"`
+	// Information about the container used in this request.
+	//
+	// This will be non-null if a container tool (e.g. code execution) was used.
+	Container BetaContainer `json:"container" api:"required"`
 	// Content generated by the model.
 	//
 	// This is an array of content blocks, each of which has a `type` that determines
@@ -4670,13 +14063,11 @@ type BetaMessage struct {
 	//
 	// ```json
 	// [
-	//
-	//	{
-	//	  "role": "user",
-	//	  "content": "What's the Greek name for Sun? (A) Sol (B) Helios (C) Sun"
-	//	},
-	//	{ "role": "assistant", "content": "The best answer is (" }
-	//
+	//   {
+	//     "role": "user",
+	//     "content": "What's the Greek name for Sun? (A) Sol (B) Helios (C) Sun"
+	//   },
+	//   { "role": "assistant", "content": "The best answer is (" }
 	// ]
 	// ```
 	//
@@ -4685,47 +14076,56 @@ type BetaMessage struct {
 	// ```json
 	// [{ "type": "text", "text": "B)" }]
 	// ```
-	Content []BetaContentBlockUnion `json:"content,required"`
+	Content []BetaContentBlockUnion `json:"content" api:"required"`
 	// Context management response.
 	//
 	// Information about context management strategies applied during the request.
-	ContextManagement BetaContextManagementResponse `json:"context_management,required"`
-	// The model that will complete your prompt.\n\nSee
-	// [models](https://docs.anthropic.com/en/docs/models-overview) for additional
+	ContextManagement BetaContextManagementResponse `json:"context_management" api:"required"`
+	// Request-level diagnostics. `null` when the request did not supply `diagnostics`,
+	// or when it did and no prompt-cache divergence was detected.
+	Diagnostics BetaDiagnostics `json:"diagnostics" api:"required"`
+	// The model that will complete your prompt.
+	//
+	// See [models](https://docs.anthropic.com/en/docs/models-overview) for additional
 	// details and options.
-	Model Model `json:"model,required"`
+	Model Model `json:"model" api:"required"`
 	// Conversational role of the generated message.
 	//
 	// This will always be `"assistant"`.
-	Role constant.Assistant `json:"role,required"`
+	Role constant.Assistant `json:"role" default:"assistant"`
+	// Structured information about why model output stopped.
+	//
+	// This is `null` when the `stop_reason` has no additional detail to report.
+	StopDetails BetaRefusalStopDetails `json:"stop_details" api:"required"`
 	// The reason that we stopped.
 	//
 	// This may be one the following values:
 	//
-	//   - `"end_turn"`: the model reached a natural stopping point
-	//   - `"max_tokens"`: we exceeded the requested `max_tokens` or the model's maximum
-	//   - `"stop_sequence"`: one of your provided custom `stop_sequences` was generated
-	//   - `"tool_use"`: the model invoked one or more tools
-	//   - `"pause_turn"`: we paused a long-running turn. You may provide the response
-	//     back as-is in a subsequent request to let the model continue.
-	//   - `"refusal"`: when streaming classifiers intervene to handle potential policy
-	//     violations
+	// - `"end_turn"`: the model reached a natural stopping point
+	// - `"max_tokens"`: we exceeded the requested `max_tokens` or the model's maximum
+	// - `"stop_sequence"`: one of your provided custom `stop_sequences` was generated
+	// - `"tool_use"`: the model invoked one or more tools
+	// - `"pause_turn"`: we paused a long-running turn. You may provide the response
+	//   back as-is in a subsequent request to let the model continue.
+	// - `"refusal"`: when streaming classifiers intervene to handle potential policy
+	//   violations
+	// - `"model_context_window_exceeded"`: we exceeded the model's context window
 	//
 	// In non-streaming mode this value is always non-null. In streaming mode, it is
 	// null in the `message_start` event and non-null otherwise.
 	//
 	// Any of "end_turn", "max_tokens", "stop_sequence", "tool_use", "pause_turn",
 	// "compaction", "refusal", "model_context_window_exceeded".
-	StopReason BetaStopReason `json:"stop_reason,required"`
+	StopReason BetaStopReason `json:"stop_reason" api:"required"`
 	// Which custom stop sequence was generated, if any.
 	//
 	// This value will be a non-null string if one of your custom stop sequences was
 	// generated.
-	StopSequence string `json:"stop_sequence,required"`
+	StopSequence string `json:"stop_sequence" api:"required"`
 	// Object type.
 	//
 	// For Messages, this is always `"message"`.
-	Type constant.Message `json:"type,required"`
+	Type constant.Message `json:"type" default:"message"`
 	// Billing and rate-limit usage.
 	//
 	// Anthropic's API bills and rate-limits by token counts, as tokens represent the
@@ -4741,21 +14141,45 @@ type BetaMessage struct {
 	//
 	// Total input tokens in a request is the summation of `input_tokens`,
 	// `cache_creation_input_tokens`, and `cache_read_input_tokens`.
-	Usage BetaUsage `json:"usage,required"`
+	Usage BetaUsage `json:"usage" api:"required"`
+	// Changes the API made to the request's input before showing it to the model, and
+	// blocks that failed a binding check but were left unchanged: one entry per block,
+	// in request order. Two entry types today. `thinking_dropped` — a `thinking`,
+	// `redacted_thinking` or `connector_text` block from the request's `messages` that
+	// was removed from the prompt instead of being shown to the model because it
+	// failed a binding check. `thinking_mismatch_allowed` — a `thinking` or
+	// `redacted_thinking` block that failed the conversation check (the conversation
+	// before it differs from the one it was created in, or it carries no record of one
+	// on a model that requires it) and was shown to the model all the same, because
+	// that check is not enforced for this request. More entry types may be added over
+	// time; ignore types you do not recognize.
+	//
+	// Requires `anthropic-beta: thinking-binding-controls-2026-08-01`. Present on
+	// every such response from a model that supports extended thinking, as `[]` when
+	// there is no entry to report; without the beta, blocks are removed or left in
+	// place all the same but nothing is reported. Removed blocks contribute nothing to
+	// `usage.input_tokens`; blocks left in place count as sent. When streaming, the
+	// array is final in `message_start`; the final `message_delta` event carries it
+	// only when a server-side model fallback happened mid-stream, in which case it
+	// holds the serving model's entries and replaces the one in `message_start`.
+	InputTransformations []BetaInputTransformationUnion `json:"input_transformations" api:"nullable"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
-		ID                respjson.Field
-		Container         respjson.Field
-		Content           respjson.Field
-		ContextManagement respjson.Field
-		Model             respjson.Field
-		Role              respjson.Field
-		StopReason        respjson.Field
-		StopSequence      respjson.Field
-		Type              respjson.Field
-		Usage             respjson.Field
-		ExtraFields       map[string]respjson.Field
-		raw               string
+		ID                   respjson.Field
+		Container            respjson.Field
+		Content              respjson.Field
+		ContextManagement    respjson.Field
+		Diagnostics          respjson.Field
+		Model                respjson.Field
+		Role                 respjson.Field
+		StopDetails          respjson.Field
+		StopReason           respjson.Field
+		StopSequence         respjson.Field
+		Type                 respjson.Field
+		Usage                respjson.Field
+		InputTransformations respjson.Field
+		ExtraFields          map[string]respjson.Field
+		raw                  string
 	} `json:"-"`
 }
 
@@ -4765,53 +14189,61 @@ func (r *BetaMessage) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
-// The reason that we stopped.
-//
-// This may be one the following values:
-//
-// - `"end_turn"`: the model reached a natural stopping point
-// - `"max_tokens"`: we exceeded the requested `max_tokens` or the model's maximum
-// - `"stop_sequence"`: one of your provided custom `stop_sequences` was generated
-// - `"tool_use"`: the model invoked one or more tools
-//
-// In non-streaming mode this value is always non-null. In streaming mode, it is
-// null in the `message_start` event and non-null otherwise.
-type BetaMessageStopReason string
-
-const (
-	BetaMessageStopReasonEndTurn      BetaMessageStopReason = "end_turn"
-	BetaMessageStopReasonMaxTokens    BetaMessageStopReason = "max_tokens"
-	BetaMessageStopReasonStopSequence BetaMessageStopReason = "stop_sequence"
-	BetaMessageStopReasonToolUse      BetaMessageStopReason = "tool_use"
-)
-
 type BetaMessageDeltaUsage struct {
 	// The cumulative number of input tokens used to create the cache entry.
-	CacheCreationInputTokens int64 `json:"cache_creation_input_tokens,required"`
+	CacheCreationInputTokens int64 `json:"cache_creation_input_tokens" api:"required"`
 	// The cumulative number of input tokens read from the cache.
-	CacheReadInputTokens int64 `json:"cache_read_input_tokens,required"`
+	CacheReadInputTokens int64 `json:"cache_read_input_tokens" api:"required"`
+	// Outcome of the `fallback_credit_token` presented on this request.
+	//
+	// Present on every response to a non-batch request that carried a
+	// `fallback_credit_token`, in either redemption mode; absent otherwise (batch
+	// items accept and ignore the token and carry no outcome object).
+	FallbackCredit BetaFallbackCreditUsage `json:"fallback_credit" api:"required"`
 	// The cumulative number of input tokens which were used.
-	InputTokens int64 `json:"input_tokens,required"`
+	InputTokens int64 `json:"input_tokens" api:"required"`
 	// Per-iteration token usage breakdown.
 	//
 	// Each entry represents one sampling iteration, with its own input/output token
-	// counts and cache statistics. This allows you to:
+	// counts and cache statistics, discriminated by `type`. For `message` entries
+	// (model sampling iterations, such as the turns of a server-side tool use loop),
+	// this allows you to:
 	//
-	// - Determine which iterations exceeded long context thresholds (>=200k tokens)
-	// - Calculate the true context window size from the last iteration
+	// - Calculate the context window size from the last `message` entry
 	// - Understand token accumulation across server-side tool use loops
-	Iterations BetaIterationsUsage `json:"iterations,required"`
+	//
+	// A `compaction` entry reports the token usage of the compaction operation itself
+	// — the server-side request that summarizes the context being closed — NOT the
+	// size of the context that was compacted away, and its token counts can be much
+	// smaller than that closed context (for example, a compaction that closes a
+	// ~200k-token context can report only a few thousand tokens). Do not derive the
+	// context window size from a `compaction` entry, even when it is the last entry. A
+	// `compaction` entry's tokens are not included in the top-level `usage` fields.
+	// When an input-token trigger is in effect (the default — 150,000 tokens unless
+	// configured otherwise), each `compaction` entry closes a context that had reached
+	// at least that threshold, though the context can exceed it by the final
+	// iteration's output and tool results.
+	Iterations BetaIterationsUsage `json:"iterations" api:"required"`
 	// The cumulative number of output tokens which were used.
-	OutputTokens int64 `json:"output_tokens,required"`
+	OutputTokens int64 `json:"output_tokens" api:"required"`
+	// Breakdown of output tokens by category.
+	//
+	// `output_tokens` remains the inclusive, authoritative total used for billing.
+	// This object provides a read-only decomposition for observability — for example,
+	// how many of the billed output tokens were spent on internal reasoning that may
+	// have been summarized before being returned to you.
+	OutputTokensDetails BetaOutputTokensDetails `json:"output_tokens_details" api:"required"`
 	// The number of server tool requests.
-	ServerToolUse BetaServerToolUsage `json:"server_tool_use,required"`
+	ServerToolUse BetaServerToolUsage `json:"server_tool_use" api:"required"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		CacheCreationInputTokens respjson.Field
 		CacheReadInputTokens     respjson.Field
+		FallbackCredit           respjson.Field
 		InputTokens              respjson.Field
 		Iterations               respjson.Field
 		OutputTokens             respjson.Field
+		OutputTokensDetails      respjson.Field
 		ServerToolUse            respjson.Field
 		ExtraFields              map[string]respjson.Field
 		raw                      string
@@ -4827,23 +14259,29 @@ func (r *BetaMessageDeltaUsage) UnmarshalJSON(data []byte) error {
 // Token usage for a sampling iteration.
 type BetaMessageIterationUsage struct {
 	// Breakdown of cached tokens by TTL
-	CacheCreation BetaCacheCreation `json:"cache_creation,required"`
+	CacheCreation BetaCacheCreation `json:"cache_creation" api:"required"`
 	// The number of input tokens used to create the cache entry.
-	CacheCreationInputTokens int64 `json:"cache_creation_input_tokens,required"`
+	CacheCreationInputTokens int64 `json:"cache_creation_input_tokens" api:"required"`
 	// The number of input tokens read from the cache.
-	CacheReadInputTokens int64 `json:"cache_read_input_tokens,required"`
+	CacheReadInputTokens int64 `json:"cache_read_input_tokens" api:"required"`
 	// The number of input tokens which were used.
-	InputTokens int64 `json:"input_tokens,required"`
+	InputTokens int64 `json:"input_tokens" api:"required"`
+	// The model that will complete your prompt.
+	//
+	// See [models](https://docs.anthropic.com/en/docs/models-overview) for additional
+	// details and options.
+	Model Model `json:"model" api:"required"`
 	// The number of output tokens which were used.
-	OutputTokens int64 `json:"output_tokens,required"`
+	OutputTokens int64 `json:"output_tokens" api:"required"`
 	// Usage for a sampling iteration
-	Type constant.Message `json:"type,required"`
+	Type constant.Message `json:"type" default:"message"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		CacheCreation            respjson.Field
 		CacheCreationInputTokens respjson.Field
 		CacheReadInputTokens     respjson.Field
 		InputTokens              respjson.Field
+		Model                    respjson.Field
 		OutputTokens             respjson.Field
 		Type                     respjson.Field
 		ExtraFields              map[string]respjson.Field
@@ -4859,9 +14297,24 @@ func (r *BetaMessageIterationUsage) UnmarshalJSON(data []byte) error {
 
 // The properties Content, Role are required.
 type BetaMessageParam struct {
-	Content []BetaContentBlockParamUnion `json:"content,omitzero,required"`
-	// Any of "user", "assistant".
-	Role BetaMessageParamRole `json:"role,omitzero,required"`
+	Content []BetaContentBlockParamUnion `json:"content,omitzero" api:"required"`
+	// Any of "user", "assistant", "system".
+	Role BetaMessageParamRole `json:"role,omitzero" api:"required"`
+	// How long this system message's text stays in front of the model. `"never"` (the
+	// default) renders it on every request that includes it. `"next_user_message"`
+	// renders it only for the user turn it follows: once a later `role: "user"`
+	// message exists in `messages` the message stays in the array (send it unchanged)
+	// but is no longer shown to the model. Only permitted on `role: "system"`
+	// messages.
+	//
+	// Any of "next_user_message", "never".
+	ClearAt BetaMessageParamClearAt `json:"clear_at,omitzero"`
+	// Per-message output configuration on a role:"system" input message.
+	//
+	// Fields here apply per-turn; `format` remains top-level only. An empty `{}` is
+	// accepted on a message that carries content; a message with neither content nor
+	// output_config fields is rejected.
+	OutputConfig BetaSystemMessageOutputConfigParam `json:"output_config,omitzero"`
 	paramObj
 }
 
@@ -4869,6 +14322,19 @@ func NewBetaUserMessage(blocks ...BetaContentBlockParamUnion) BetaMessageParam {
 	return BetaMessageParam{
 		Role:    BetaMessageParamRoleUser,
 		Content: blocks,
+	}
+}
+
+// NewBetaSystemMessage builds a role:"system" message carrying a per-message
+// output config. `content` is required on the wire, so nil becomes an empty slice.
+func NewBetaSystemMessage(outputConfig BetaSystemMessageOutputConfigParam, blocks ...BetaContentBlockParamUnion) BetaMessageParam {
+	if blocks == nil {
+		blocks = []BetaContentBlockParamUnion{}
+	}
+	return BetaMessageParam{
+		Role:         BetaMessageParamRoleSystem,
+		Content:      blocks,
+		OutputConfig: outputConfig,
 	}
 }
 
@@ -4885,14 +14351,28 @@ type BetaMessageParamRole string
 const (
 	BetaMessageParamRoleUser      BetaMessageParamRole = "user"
 	BetaMessageParamRoleAssistant BetaMessageParamRole = "assistant"
+	BetaMessageParamRoleSystem    BetaMessageParamRole = "system"
+)
+
+// How long this system message's text stays in front of the model. `"never"` (the
+// default) renders it on every request that includes it. `"next_user_message"`
+// renders it only for the user turn it follows: once a later `role: "user"`
+// message exists in `messages` the message stays in the array (send it unchanged)
+// but is no longer shown to the model. Only permitted on `role: "system"`
+// messages.
+type BetaMessageParamClearAt string
+
+const (
+	BetaMessageParamClearAtNextUserMessage BetaMessageParamClearAt = "next_user_message"
+	BetaMessageParamClearAtNever           BetaMessageParamClearAt = "never"
 )
 
 type BetaMessageTokensCount struct {
 	// Information about context management applied to the message.
-	ContextManagement BetaCountTokensContextManagementResponse `json:"context_management,required"`
+	ContextManagement BetaCountTokensContextManagementResponse `json:"context_management" api:"required"`
 	// The total number of tokens across the provided list of messages, system prompt,
 	// and tools.
-	InputTokens int64 `json:"input_tokens,required"`
+	InputTokens int64 `json:"input_tokens" api:"required"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		ContextManagement respjson.Field
@@ -4927,13 +14407,18 @@ func (r *BetaMetadataParam) UnmarshalJSON(data []byte) error {
 }
 
 type BetaOutputConfigParam struct {
-	// All possible effort levels.
+	// How much effort the model should put into its response. Higher effort levels may
+	// result in more thorough analysis but take longer.
 	//
-	// Any of "low", "medium", "high", "max".
+	// Valid values are `low`, `medium`, `high`, `xhigh`, or `max`.
+	//
+	// Any of "low", "medium", "high", "xhigh", "max".
 	Effort BetaOutputConfigEffort `json:"effort,omitzero"`
 	// A schema to specify Claude's output format in responses. See
 	// [structured outputs](https://platform.claude.com/docs/en/build-with-claude/structured-outputs)
 	Format BetaJSONOutputFormatParam `json:"format,omitzero"`
+	// Configuration for token budget tracking across contexts.
+	TaskBudget BetaTokenTaskBudgetParam `json:"task_budget,omitzero"`
 	paramObj
 }
 
@@ -4945,20 +14430,48 @@ func (r *BetaOutputConfigParam) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
-// All possible effort levels.
+// How much effort the model should put into its response. Higher effort levels may
+// result in more thorough analysis but take longer.
+//
+// Valid values are `low`, `medium`, `high`, `xhigh`, or `max`.
 type BetaOutputConfigEffort string
 
 const (
 	BetaOutputConfigEffortLow    BetaOutputConfigEffort = "low"
 	BetaOutputConfigEffortMedium BetaOutputConfigEffort = "medium"
 	BetaOutputConfigEffortHigh   BetaOutputConfigEffort = "high"
+	BetaOutputConfigEffortXhigh  BetaOutputConfigEffort = "xhigh"
 	BetaOutputConfigEffortMax    BetaOutputConfigEffort = "max"
 )
 
+type BetaOutputTokensDetails struct {
+	// Number of output tokens the model generated as internal reasoning, including the
+	// thinking-block delimiter tokens.
+	//
+	// Reflects the raw reasoning the model produced, not the (possibly shorter)
+	// summarized thinking text returned in the response body. Computed by
+	// re-tokenizing the raw reasoning text, so it may differ from the model's exact
+	// generation count by a small number of tokens. Always ≤ `output_tokens`;
+	// `output_tokens - thinking_tokens` approximates the non-reasoning output.
+	ThinkingTokens int64 `json:"thinking_tokens" api:"required"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ThinkingTokens respjson.Field
+		ExtraFields    map[string]respjson.Field
+		raw            string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaOutputTokensDetails) RawJSON() string { return r.JSON.raw }
+func (r *BetaOutputTokensDetails) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
 type BetaPlainTextSource struct {
-	Data      string             `json:"data,required"`
-	MediaType constant.TextPlain `json:"media_type,required"`
-	Type      constant.Text      `json:"type,required"`
+	Data      string             `json:"data" api:"required"`
+	MediaType constant.TextPlain `json:"media_type" default:"text/plain"`
+	Type      constant.Text      `json:"type" default:"text"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		Data        respjson.Field
@@ -4986,11 +14499,11 @@ func (r BetaPlainTextSource) ToParam() BetaPlainTextSourceParam {
 
 // The properties Data, MediaType, Type are required.
 type BetaPlainTextSourceParam struct {
-	Data string `json:"data,required"`
+	Data string `json:"data" api:"required"`
 	// This field can be elided, and will marshal its zero value as "text/plain".
-	MediaType constant.TextPlain `json:"media_type,required"`
+	MediaType constant.TextPlain `json:"media_type" default:"text/plain"`
 	// This field can be elided, and will marshal its zero value as "text".
-	Type constant.Text `json:"type,required"`
+	Type constant.Text `json:"type" default:"text"`
 	paramObj
 }
 
@@ -5020,20 +14533,26 @@ type BetaRawContentBlockDeltaUnion struct {
 	// This field is from variant [BetaCitationsDelta].
 	Citation BetaCitationsDeltaCitationUnion `json:"citation"`
 	// This field is from variant [BetaThinkingDelta].
+	EstimatedTokens int64 `json:"estimated_tokens"`
+	// This field is from variant [BetaThinkingDelta].
 	Thinking string `json:"thinking"`
 	// This field is from variant [BetaSignatureDelta].
 	Signature string `json:"signature"`
 	// This field is from variant [BetaCompactionContentBlockDelta].
 	Content string `json:"content"`
-	JSON    struct {
-		Text        respjson.Field
-		Type        respjson.Field
-		PartialJSON respjson.Field
-		Citation    respjson.Field
-		Thinking    respjson.Field
-		Signature   respjson.Field
-		Content     respjson.Field
-		raw         string
+	// This field is from variant [BetaCompactionContentBlockDelta].
+	EncryptedContent string `json:"encrypted_content"`
+	JSON             struct {
+		Text             respjson.Field
+		Type             respjson.Field
+		PartialJSON      respjson.Field
+		Citation         respjson.Field
+		EstimatedTokens  respjson.Field
+		Thinking         respjson.Field
+		Signature        respjson.Field
+		Content          respjson.Field
+		EncryptedContent respjson.Field
+		raw              string
 	} `json:"-"`
 }
 
@@ -5119,9 +14638,9 @@ func (r *BetaRawContentBlockDeltaUnion) UnmarshalJSON(data []byte) error {
 }
 
 type BetaRawContentBlockDeltaEvent struct {
-	Delta BetaRawContentBlockDeltaUnion `json:"delta,required"`
-	Index int64                         `json:"index,required"`
-	Type  constant.ContentBlockDelta    `json:"type,required"`
+	Delta BetaRawContentBlockDeltaUnion `json:"delta" api:"required"`
+	Index int64                         `json:"index" api:"required"`
+	Type  constant.ContentBlockDelta    `json:"type" default:"content_block_delta"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		Delta       respjson.Field
@@ -5139,10 +14658,9 @@ func (r *BetaRawContentBlockDeltaEvent) UnmarshalJSON(data []byte) error {
 }
 
 type BetaRawContentBlockStartEvent struct {
-	// Response model for a file uploaded to the container.
-	ContentBlock BetaRawContentBlockStartEventContentBlockUnion `json:"content_block,required"`
-	Index        int64                                          `json:"index,required"`
-	Type         constant.ContentBlockStart                     `json:"type,required"`
+	ContentBlock BetaRawContentBlockStartEventContentBlockUnion `json:"content_block" api:"required"`
+	Index        int64                                          `json:"index" api:"required"`
+	Type         constant.ContentBlockStart                     `json:"type" default:"content_block_start"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		ContentBlock respjson.Field
@@ -5163,10 +14681,11 @@ func (r *BetaRawContentBlockStartEvent) UnmarshalJSON(data []byte) error {
 // and values from [BetaTextBlock], [BetaThinkingBlock],
 // [BetaRedactedThinkingBlock], [BetaToolUseBlock], [BetaServerToolUseBlock],
 // [BetaWebSearchToolResultBlock], [BetaWebFetchToolResultBlock],
-// [BetaCodeExecutionToolResultBlock], [BetaBashCodeExecutionToolResultBlock],
+// [BetaAdvisorToolResultBlock], [BetaCodeExecutionToolResultBlock],
+// [BetaBashCodeExecutionToolResultBlock],
 // [BetaTextEditorCodeExecutionToolResultBlock], [BetaToolSearchToolResultBlock],
 // [BetaMCPToolUseBlock], [BetaMCPToolResultBlock], [BetaContainerUploadBlock],
-// [BetaCompactionBlock].
+// [BetaCompactionBlock], [BetaFallbackBlock], [BetaMCPToolListingBlock].
 //
 // Use the [BetaRawContentBlockStartEventContentBlockUnion.AsAny] method to switch
 // on the variant.
@@ -5178,12 +14697,12 @@ type BetaRawContentBlockStartEventContentBlockUnion struct {
 	// This field is from variant [BetaTextBlock].
 	Text string `json:"text"`
 	// Any of "text", "thinking", "redacted_thinking", "tool_use", "server_tool_use",
-	// "web_search_tool_result", "web_fetch_tool_result", "code_execution_tool_result",
-	// "bash_code_execution_tool_result", "text_editor_code_execution_tool_result",
-	// "tool_search_tool_result", "mcp_tool_use", "mcp_tool_result",
-	// "container_upload", "compaction".
-	Type string `json:"type"`
-	// This field is from variant [BetaThinkingBlock].
+	// "web_search_tool_result", "web_fetch_tool_result", "advisor_tool_result",
+	// "code_execution_tool_result", "bash_code_execution_tool_result",
+	// "text_editor_code_execution_tool_result", "tool_search_tool_result",
+	// "mcp_tool_use", "mcp_tool_result", "container_upload", "compaction", "fallback",
+	// "mcp_tool_listing".
+	Type      string `json:"type"`
 	Signature string `json:"signature"`
 	// This field is from variant [BetaThinkingBlock].
 	Thinking string `json:"thinking"`
@@ -5196,8 +14715,11 @@ type BetaRawContentBlockStartEventContentBlockUnion struct {
 	// [BetaServerToolUseBlockCallerUnion], [BetaWebSearchToolResultBlockCallerUnion],
 	// [BetaWebFetchToolResultBlockCallerUnion]
 	Caller BetaRawContentBlockStartEventContentBlockUnionCaller `json:"caller"`
+	// This field is from variant [BetaToolUseBlock].
+	ToolsetName string `json:"toolset_name"`
 	// This field is a union of [BetaWebSearchToolResultBlockContentUnion],
 	// [BetaWebFetchToolResultBlockContentUnion],
+	// [BetaAdvisorToolResultBlockContentUnion],
 	// [BetaCodeExecutionToolResultBlockContentUnion],
 	// [BetaBashCodeExecutionToolResultBlockContentUnion],
 	// [BetaTextEditorCodeExecutionToolResultBlockContentUnion],
@@ -5211,23 +14733,45 @@ type BetaRawContentBlockStartEventContentBlockUnion struct {
 	IsError bool `json:"is_error"`
 	// This field is from variant [BetaContainerUploadBlock].
 	FileID string `json:"file_id"`
-	JSON   struct {
-		Citations  respjson.Field
-		Text       respjson.Field
-		Type       respjson.Field
-		Signature  respjson.Field
-		Thinking   respjson.Field
-		Data       respjson.Field
-		ID         respjson.Field
-		Input      respjson.Field
-		Name       respjson.Field
-		Caller     respjson.Field
-		Content    respjson.Field
-		ToolUseID  respjson.Field
-		ServerName respjson.Field
-		IsError    respjson.Field
-		FileID     respjson.Field
-		raw        string
+	// This field is from variant [BetaCompactionBlock].
+	EncryptedContent string `json:"encrypted_content"`
+	// This field is from variant [BetaCompactionBlock].
+	ToolChanges []BetaCompactionBlockToolChangeUnion `json:"tool_changes"`
+	// This field is from variant [BetaFallbackBlock].
+	From BetaFallbackInfo `json:"from"`
+	// This field is from variant [BetaFallbackBlock].
+	To BetaFallbackInfo `json:"to"`
+	// This field is from variant [BetaFallbackBlock].
+	Trigger BetaFallbackRefusalTrigger `json:"trigger"`
+	// This field is from variant [BetaMCPToolListingBlock].
+	MCPServerName string `json:"mcp_server_name"`
+	// This field is from variant [BetaMCPToolListingBlock].
+	Tools []BetaMCPTool `json:"tools"`
+	JSON  struct {
+		Citations        respjson.Field
+		Text             respjson.Field
+		Type             respjson.Field
+		Signature        respjson.Field
+		Thinking         respjson.Field
+		Data             respjson.Field
+		ID               respjson.Field
+		Input            respjson.Field
+		Name             respjson.Field
+		Caller           respjson.Field
+		ToolsetName      respjson.Field
+		Content          respjson.Field
+		ToolUseID        respjson.Field
+		ServerName       respjson.Field
+		IsError          respjson.Field
+		FileID           respjson.Field
+		EncryptedContent respjson.Field
+		ToolChanges      respjson.Field
+		From             respjson.Field
+		To               respjson.Field
+		Trigger          respjson.Field
+		MCPServerName    respjson.Field
+		Tools            respjson.Field
+		raw              string
 	} `json:"-"`
 }
 
@@ -5245,6 +14789,7 @@ func (BetaToolUseBlock) implBetaRawContentBlockStartEventContentBlockUnion()    
 func (BetaServerToolUseBlock) implBetaRawContentBlockStartEventContentBlockUnion()               {}
 func (BetaWebSearchToolResultBlock) implBetaRawContentBlockStartEventContentBlockUnion()         {}
 func (BetaWebFetchToolResultBlock) implBetaRawContentBlockStartEventContentBlockUnion()          {}
+func (BetaAdvisorToolResultBlock) implBetaRawContentBlockStartEventContentBlockUnion()           {}
 func (BetaCodeExecutionToolResultBlock) implBetaRawContentBlockStartEventContentBlockUnion()     {}
 func (BetaBashCodeExecutionToolResultBlock) implBetaRawContentBlockStartEventContentBlockUnion() {}
 func (BetaTextEditorCodeExecutionToolResultBlock) implBetaRawContentBlockStartEventContentBlockUnion() {
@@ -5254,6 +14799,8 @@ func (BetaMCPToolUseBlock) implBetaRawContentBlockStartEventContentBlockUnion() 
 func (BetaMCPToolResultBlock) implBetaRawContentBlockStartEventContentBlockUnion()        {}
 func (BetaContainerUploadBlock) implBetaRawContentBlockStartEventContentBlockUnion()      {}
 func (BetaCompactionBlock) implBetaRawContentBlockStartEventContentBlockUnion()           {}
+func (BetaFallbackBlock) implBetaRawContentBlockStartEventContentBlockUnion()             {}
+func (BetaMCPToolListingBlock) implBetaRawContentBlockStartEventContentBlockUnion()       {}
 
 // Use the following switch statement to find the correct variant
 //
@@ -5265,6 +14812,7 @@ func (BetaCompactionBlock) implBetaRawContentBlockStartEventContentBlockUnion() 
 //	case anthropic.BetaServerToolUseBlock:
 //	case anthropic.BetaWebSearchToolResultBlock:
 //	case anthropic.BetaWebFetchToolResultBlock:
+//	case anthropic.BetaAdvisorToolResultBlock:
 //	case anthropic.BetaCodeExecutionToolResultBlock:
 //	case anthropic.BetaBashCodeExecutionToolResultBlock:
 //	case anthropic.BetaTextEditorCodeExecutionToolResultBlock:
@@ -5273,6 +14821,8 @@ func (BetaCompactionBlock) implBetaRawContentBlockStartEventContentBlockUnion() 
 //	case anthropic.BetaMCPToolResultBlock:
 //	case anthropic.BetaContainerUploadBlock:
 //	case anthropic.BetaCompactionBlock:
+//	case anthropic.BetaFallbackBlock:
+//	case anthropic.BetaMCPToolListingBlock:
 //	default:
 //	  fmt.Errorf("no variant present")
 //	}
@@ -5292,6 +14842,8 @@ func (u BetaRawContentBlockStartEventContentBlockUnion) AsAny() anyBetaRawConten
 		return u.AsWebSearchToolResult()
 	case "web_fetch_tool_result":
 		return u.AsWebFetchToolResult()
+	case "advisor_tool_result":
+		return u.AsAdvisorToolResult()
 	case "code_execution_tool_result":
 		return u.AsCodeExecutionToolResult()
 	case "bash_code_execution_tool_result":
@@ -5308,6 +14860,10 @@ func (u BetaRawContentBlockStartEventContentBlockUnion) AsAny() anyBetaRawConten
 		return u.AsContainerUpload()
 	case "compaction":
 		return u.AsCompaction()
+	case "fallback":
+		return u.AsFallback()
+	case "mcp_tool_listing":
+		return u.AsMCPToolListing()
 	}
 	return nil
 }
@@ -5343,6 +14899,11 @@ func (u BetaRawContentBlockStartEventContentBlockUnion) AsWebSearchToolResult() 
 }
 
 func (u BetaRawContentBlockStartEventContentBlockUnion) AsWebFetchToolResult() (v BetaWebFetchToolResultBlock) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaRawContentBlockStartEventContentBlockUnion) AsAdvisorToolResult() (v BetaAdvisorToolResultBlock) {
 	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
 	return
 }
@@ -5383,6 +14944,16 @@ func (u BetaRawContentBlockStartEventContentBlockUnion) AsContainerUpload() (v B
 }
 
 func (u BetaRawContentBlockStartEventContentBlockUnion) AsCompaction() (v BetaCompactionBlock) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaRawContentBlockStartEventContentBlockUnion) AsFallback() (v BetaFallbackBlock) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaRawContentBlockStartEventContentBlockUnion) AsMCPToolListing() (v BetaMCPToolListingBlock) {
 	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
 	return
 }
@@ -5444,9 +15015,14 @@ type BetaRawContentBlockStartEventContentBlockUnionContent struct {
 	RetrievedAt string `json:"retrieved_at"`
 	// This field is from variant [BetaWebFetchToolResultBlockContentUnion].
 	URL        string `json:"url"`
-	ReturnCode int64  `json:"return_code"`
-	Stderr     string `json:"stderr"`
-	Stdout     string `json:"stdout"`
+	StopReason string `json:"stop_reason"`
+	// This field is from variant [BetaAdvisorToolResultBlockContentUnion].
+	Text string `json:"text"`
+	// This field is from variant [BetaAdvisorToolResultBlockContentUnion].
+	EncryptedContent string `json:"encrypted_content"`
+	ReturnCode       int64  `json:"return_code"`
+	Stderr           string `json:"stderr"`
+	Stdout           string `json:"stdout"`
 	// This field is from variant [BetaCodeExecutionToolResultBlockContentUnion].
 	EncryptedStdout string `json:"encrypted_stdout"`
 	ErrorMessage    string `json:"error_message"`
@@ -5491,6 +15067,9 @@ type BetaRawContentBlockStartEventContentBlockUnionContent struct {
 		Content                         respjson.Field
 		RetrievedAt                     respjson.Field
 		URL                             respjson.Field
+		StopReason                      respjson.Field
+		Text                            respjson.Field
+		EncryptedContent                respjson.Field
 		ReturnCode                      respjson.Field
 		Stderr                          respjson.Field
 		Stdout                          respjson.Field
@@ -5555,8 +15134,8 @@ func (r *BetaRawContentBlockStartEventContentBlockUnionContentContent) Unmarshal
 }
 
 type BetaRawContentBlockStopEvent struct {
-	Index int64                     `json:"index,required"`
-	Type  constant.ContentBlockStop `json:"type,required"`
+	Index int64                     `json:"index" api:"required"`
+	Type  constant.ContentBlockStop `json:"type" default:"content_block_stop"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		Index       respjson.Field
@@ -5574,9 +15153,9 @@ func (r *BetaRawContentBlockStopEvent) UnmarshalJSON(data []byte) error {
 
 type BetaRawMessageDeltaEvent struct {
 	// Information about context management strategies applied during the request
-	ContextManagement BetaContextManagementResponse `json:"context_management,required"`
-	Delta             BetaRawMessageDeltaEventDelta `json:"delta,required"`
-	Type              constant.MessageDelta         `json:"type,required"`
+	ContextManagement BetaContextManagementResponse `json:"context_management" api:"required"`
+	Delta             BetaRawMessageDeltaEventDelta `json:"delta" api:"required"`
+	Type              constant.MessageDelta         `json:"type" default:"message_delta"`
 	// Billing and rate-limit usage.
 	//
 	// Anthropic's API bills and rate-limits by token counts, as tokens represent the
@@ -5592,15 +15171,37 @@ type BetaRawMessageDeltaEvent struct {
 	//
 	// Total input tokens in a request is the summation of `input_tokens`,
 	// `cache_creation_input_tokens`, and `cache_read_input_tokens`.
-	Usage BetaMessageDeltaUsage `json:"usage,required"`
+	Usage BetaMessageDeltaUsage `json:"usage" api:"required"`
+	// Changes the API made to the request's input before showing it to the model, and
+	// blocks that failed a binding check but were left unchanged: one entry per block,
+	// in request order. Two entry types today. `thinking_dropped` — a `thinking`,
+	// `redacted_thinking` or `connector_text` block from the request's `messages` that
+	// was removed from the prompt instead of being shown to the model because it
+	// failed a binding check. `thinking_mismatch_allowed` — a `thinking` or
+	// `redacted_thinking` block that failed the conversation check (the conversation
+	// before it differs from the one it was created in, or it carries no record of one
+	// on a model that requires it) and was shown to the model all the same, because
+	// that check is not enforced for this request. More entry types may be added over
+	// time; ignore types you do not recognize.
+	//
+	// Requires `anthropic-beta: thinking-binding-controls-2026-08-01`. Present on
+	// every such response from a model that supports extended thinking, as `[]` when
+	// there is no entry to report; without the beta, blocks are removed or left in
+	// place all the same but nothing is reported. Removed blocks contribute nothing to
+	// `usage.input_tokens`; blocks left in place count as sent. When streaming, the
+	// array is final in `message_start`; the final `message_delta` event carries it
+	// only when a server-side model fallback happened mid-stream, in which case it
+	// holds the serving model's entries and replaces the one in `message_start`.
+	InputTransformations []BetaInputTransformationUnion `json:"input_transformations" api:"nullable"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
-		ContextManagement respjson.Field
-		Delta             respjson.Field
-		Type              respjson.Field
-		Usage             respjson.Field
-		ExtraFields       map[string]respjson.Field
-		raw               string
+		ContextManagement    respjson.Field
+		Delta                respjson.Field
+		Type                 respjson.Field
+		Usage                respjson.Field
+		InputTransformations respjson.Field
+		ExtraFields          map[string]respjson.Field
+		raw                  string
 	} `json:"-"`
 }
 
@@ -5611,16 +15212,22 @@ func (r *BetaRawMessageDeltaEvent) UnmarshalJSON(data []byte) error {
 }
 
 type BetaRawMessageDeltaEventDelta struct {
-	// Information about the container used in the request (for the code execution
-	// tool)
-	Container BetaContainer `json:"container,required"`
+	// Information about the container used in this request.
+	//
+	// This will be non-null if a container tool (e.g. code execution) was used.
+	Container BetaContainer `json:"container" api:"required"`
+	// Structured information about why model output stopped.
+	//
+	// This is `null` when the `stop_reason` has no additional detail to report.
+	StopDetails BetaRefusalStopDetails `json:"stop_details" api:"required"`
 	// Any of "end_turn", "max_tokens", "stop_sequence", "tool_use", "pause_turn",
 	// "compaction", "refusal", "model_context_window_exceeded".
-	StopReason   BetaStopReason `json:"stop_reason,required"`
-	StopSequence string         `json:"stop_sequence,required"`
+	StopReason   BetaStopReason `json:"stop_reason" api:"required"`
+	StopSequence string         `json:"stop_sequence" api:"required"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		Container    respjson.Field
+		StopDetails  respjson.Field
 		StopReason   respjson.Field
 		StopSequence respjson.Field
 		ExtraFields  map[string]respjson.Field
@@ -5635,8 +15242,8 @@ func (r *BetaRawMessageDeltaEventDelta) UnmarshalJSON(data []byte) error {
 }
 
 type BetaRawMessageStartEvent struct {
-	Message BetaMessage           `json:"message,required"`
-	Type    constant.MessageStart `json:"type,required"`
+	Message BetaMessage           `json:"message" api:"required"`
+	Type    constant.MessageStart `json:"type" default:"message_start"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		Message     respjson.Field
@@ -5653,7 +15260,7 @@ func (r *BetaRawMessageStartEvent) UnmarshalJSON(data []byte) error {
 }
 
 type BetaRawMessageStopEvent struct {
-	Type constant.MessageStop `json:"type,required"`
+	Type constant.MessageStop `json:"type" default:"message_stop"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		Type        respjson.Field
@@ -5689,18 +15296,21 @@ type BetaRawMessageStreamEventUnion struct {
 	Delta BetaRawMessageStreamEventUnionDelta `json:"delta"`
 	// This field is from variant [BetaRawMessageDeltaEvent].
 	Usage BetaMessageDeltaUsage `json:"usage"`
+	// This field is from variant [BetaRawMessageDeltaEvent].
+	InputTransformations []BetaInputTransformationUnion `json:"input_transformations"`
 	// This field is from variant [BetaRawContentBlockStartEvent].
 	ContentBlock BetaRawContentBlockStartEventContentBlockUnion `json:"content_block"`
 	Index        int64                                          `json:"index"`
 	JSON         struct {
-		Message           respjson.Field
-		Type              respjson.Field
-		ContextManagement respjson.Field
-		Delta             respjson.Field
-		Usage             respjson.Field
-		ContentBlock      respjson.Field
-		Index             respjson.Field
-		raw               string
+		Message              respjson.Field
+		Type                 respjson.Field
+		ContextManagement    respjson.Field
+		Delta                respjson.Field
+		Usage                respjson.Field
+		InputTransformations respjson.Field
+		ContentBlock         respjson.Field
+		Index                respjson.Field
+		raw                  string
 	} `json:"-"`
 }
 
@@ -5795,6 +15405,8 @@ type BetaRawMessageStreamEventUnionDelta struct {
 	// This field is from variant [BetaRawMessageDeltaEventDelta].
 	Container BetaContainer `json:"container"`
 	// This field is from variant [BetaRawMessageDeltaEventDelta].
+	StopDetails BetaRefusalStopDetails `json:"stop_details"`
+	// This field is from variant [BetaRawMessageDeltaEventDelta].
 	StopReason BetaStopReason `json:"stop_reason"`
 	// This field is from variant [BetaRawMessageDeltaEventDelta].
 	StopSequence string `json:"stop_sequence"`
@@ -5806,23 +15418,30 @@ type BetaRawMessageStreamEventUnionDelta struct {
 	// This field is from variant [BetaRawContentBlockDeltaUnion].
 	Citation BetaCitationsDeltaCitationUnion `json:"citation"`
 	// This field is from variant [BetaRawContentBlockDeltaUnion].
+	EstimatedTokens int64 `json:"estimated_tokens"`
+	// This field is from variant [BetaRawContentBlockDeltaUnion].
 	Thinking string `json:"thinking"`
 	// This field is from variant [BetaRawContentBlockDeltaUnion].
 	Signature string `json:"signature"`
 	// This field is from variant [BetaRawContentBlockDeltaUnion].
 	Content string `json:"content"`
-	JSON    struct {
-		Container    respjson.Field
-		StopReason   respjson.Field
-		StopSequence respjson.Field
-		Text         respjson.Field
-		Type         respjson.Field
-		PartialJSON  respjson.Field
-		Citation     respjson.Field
-		Thinking     respjson.Field
-		Signature    respjson.Field
-		Content      respjson.Field
-		raw          string
+	// This field is from variant [BetaRawContentBlockDeltaUnion].
+	EncryptedContent string `json:"encrypted_content"`
+	JSON             struct {
+		Container        respjson.Field
+		StopDetails      respjson.Field
+		StopReason       respjson.Field
+		StopSequence     respjson.Field
+		Text             respjson.Field
+		Type             respjson.Field
+		PartialJSON      respjson.Field
+		Citation         respjson.Field
+		EstimatedTokens  respjson.Field
+		Thinking         respjson.Field
+		Signature        respjson.Field
+		Content          respjson.Field
+		EncryptedContent respjson.Field
+		raw              string
 	} `json:"-"`
 }
 
@@ -5831,8 +15450,18 @@ func (r *BetaRawMessageStreamEventUnionDelta) UnmarshalJSON(data []byte) error {
 }
 
 type BetaRedactedThinkingBlock struct {
-	Data string                    `json:"data,required"`
-	Type constant.RedactedThinking `json:"type,required"`
+	// The contents of this redacted thinking block, returned when portions of the
+	// model's thinking were safety-redacted. This field is opaque and encrypted, with
+	// no readable content.
+	//
+	// Pass `redacted_thinking` blocks back to the API unchanged when continuing a
+	// multi-turn conversation.
+	//
+	// See
+	// [extended thinking](https://platform.claude.com/docs/en/build-with-claude/extended-thinking#redacted-thinking-blocks)
+	// for details.
+	Data string                    `json:"data" api:"required"`
+	Type constant.RedactedThinking `json:"type" default:"redacted_thinking"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		Data        respjson.Field
@@ -5850,10 +15479,12 @@ func (r *BetaRedactedThinkingBlock) UnmarshalJSON(data []byte) error {
 
 // The properties Data, Type are required.
 type BetaRedactedThinkingBlockParam struct {
-	Data string `json:"data,required"`
+	// The `data` value of this redacted thinking block, exactly as returned by the API
+	// in a previous response. Opaque and encrypted; pass it back unchanged.
+	Data string `json:"data" api:"required"`
 	// This field can be elided, and will marshal its zero value as
 	// "redacted_thinking".
-	Type constant.RedactedThinking `json:"type,required"`
+	Type constant.RedactedThinking `json:"type" default:"redacted_thinking"`
 	paramObj
 }
 
@@ -5865,16 +15496,119 @@ func (r *BetaRedactedThinkingBlockParam) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
+// Structured information about a refusal.
+type BetaRefusalStopDetails struct {
+	// The policy category that triggered the refusal.
+	//
+	// `null` when the refusal doesn't map to a named category.
+	//
+	// Any of "cyber", "bio", "frontier_llm", "reasoning_extraction", "general_harms".
+	Category BetaRefusalStopDetailsCategory `json:"category" api:"required"`
+	// Human-readable explanation of the refusal.
+	//
+	// This text is not guaranteed to be stable. `null` when no explanation is
+	// available for the category.
+	Explanation string `json:"explanation" api:"required"`
+	// Opaque code that refunds the cache-miss cost when retrying this refused request
+	// on the fallback model. Pass it as `fallback_credit_token` on the retry request.
+	// Expires 5 minutes after the refusal.
+	//
+	// The retry is sent either with the same request body (`system`, `messages`,
+	// `tools`, and other render-shaping fields), or with the same body plus one
+	// appended `assistant` message whose content is the partial text (with any
+	// trailing whitespace stripped from the final text block) and paired server-tool
+	// blocks from this refusal — which also authorizes that appended turn as an
+	// assistant-prefill continuation on models that otherwise disallow prefill. A
+	// token minted mid-server-tool-loop whose partial content was continuable may only
+	// be redeemed the second way — if a same-body retry is rejected with a 400 saying
+	// the token must be redeemed by continuing the partial response, retry the second
+	// way instead. Either way: same workspace, same platform; a mismatch is a 400.
+	// Resending a token for an already-warm prefix is permitted but yields no
+	// additional credit.
+	//
+	// `null` when the refused model isn't eligible for a fallback credit.
+	FallbackCreditToken string `json:"fallback_credit_token" api:"required"`
+	// Whether the accompanying `fallback_credit_token` may be redeemed with the
+	// appended-assistant retry form. Only set when `fallback_credit_token` is present.
+	//
+	// `true`: retry by resending the same request body plus one appended `assistant`
+	// message whose content is this response's `content` with any trailing whitespace
+	// stripped from the final text block and unpaired `tool_use` blocks omitted (the
+	// same appended-turn shape described on `fallback_credit_token`), with the token
+	// attached. `false`: retry by resending the original request body unchanged, with
+	// the token attached — the appended-assistant form is not available for this
+	// refusal (no continuable partial content, or the request uses `output_format` or
+	// a `tool_choice` that forces tool use). One exception: when the request used
+	// `output_format` or a forced `tool_choice` and the refusal arrived after server
+	// tools (including MCP connector tools) had already executed, the token may not be
+	// redeemable by either retry form; if the exact-body retry is then rejected with a
+	// 400 saying the token must be redeemed by continuing the partial response,
+	// discard the token and retry without it.
+	//
+	// Advisory: if an appended-assistant retry is rejected with a 400 despite `true`,
+	// fall back to resending the original request body with the token.
+	FallbackHasPrefillClaim bool `json:"fallback_has_prefill_claim" api:"required"`
+	// The server's suggested retry target for this refusal. Populated when a fallback
+	// attempt could not be made (the fallback model's rate limit was exhausted, or it
+	// was overloaded); names the fallback model the caller can retry directly. Null
+	// otherwise.
+	RecommendedModel string           `json:"recommended_model" api:"required"`
+	Type             constant.Refusal `json:"type" default:"refusal"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Category                respjson.Field
+		Explanation             respjson.Field
+		FallbackCreditToken     respjson.Field
+		FallbackHasPrefillClaim respjson.Field
+		RecommendedModel        respjson.Field
+		Type                    respjson.Field
+		ExtraFields             map[string]respjson.Field
+		raw                     string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaRefusalStopDetails) RawJSON() string { return r.JSON.raw }
+func (r *BetaRefusalStopDetails) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// The policy category that triggered the refusal.
+//
+// `null` when the refusal doesn't map to a named category.
+type BetaRefusalStopDetailsCategory string
+
+const (
+	// The request could enable cyber harm, such as malware or exploit development.
+	// Benign cybersecurity work can also trigger this category.
+	BetaRefusalStopDetailsCategoryCyber BetaRefusalStopDetailsCategory = "cyber"
+	// The request could enable biological harm, such as dangerous lab methods.
+	// Beneficial life sciences work can also trigger this category.
+	BetaRefusalStopDetailsCategoryBio BetaRefusalStopDetailsCategory = "bio"
+	// The request could assist the development of competing AI models, which is
+	// restricted under
+	// [Anthropic's commercial terms](https://www.anthropic.com/legal/commercial-terms).
+	// Benign machine learning work can also trigger this category.
+	BetaRefusalStopDetailsCategoryFrontierLLM BetaRefusalStopDetailsCategory = "frontier_llm"
+	// The request asks the model to reproduce its internal reasoning in the response
+	// text. To get reasoning in a structured form instead, use
+	// [adaptive thinking](https://platform.claude.com/docs/en/build-with-claude/adaptive-thinking).
+	BetaRefusalStopDetailsCategoryReasoningExtraction BetaRefusalStopDetailsCategory = "reasoning_extraction"
+	// The request could be related to an area that was determined as harmful. Benign
+	// work might sometimes trigger this category.
+	BetaRefusalStopDetailsCategoryGeneralHarms BetaRefusalStopDetailsCategory = "general_harms"
+)
+
 // The properties Source, Type are required.
 type BetaRequestDocumentBlockParam struct {
-	Source  BetaRequestDocumentBlockSourceUnionParam `json:"source,omitzero,required"`
+	Source  BetaRequestDocumentBlockSourceUnionParam `json:"source,omitzero" api:"required"`
 	Context param.Opt[string]                        `json:"context,omitzero"`
 	Title   param.Opt[string]                        `json:"title,omitzero"`
 	// Create a cache control breakpoint at this content block.
 	CacheControl BetaCacheControlEphemeralParam `json:"cache_control,omitzero"`
 	Citations    BetaCitationsConfigParam       `json:"citations,omitzero"`
 	// This field can be elided, and will marshal its zero value as "document".
-	Type constant.Document `json:"type,required"`
+	Type constant.Document `json:"type" default:"document"`
 	paramObj
 }
 
@@ -5961,9 +15695,9 @@ func (u BetaRequestDocumentBlockSourceUnionParam) GetData() *string {
 // Returns a pointer to the underlying variant's property, if present.
 func (u BetaRequestDocumentBlockSourceUnionParam) GetMediaType() *string {
 	if vt := u.OfBase64; vt != nil {
-		return (*string)(&vt.MediaType)
+		return paramutil.AddrOrDefault(vt.MediaType)
 	} else if vt := u.OfText; vt != nil {
-		return (*string)(&vt.MediaType)
+		return paramutil.AddrOrDefault(vt.MediaType)
 	}
 	return nil
 }
@@ -5971,17 +15705,28 @@ func (u BetaRequestDocumentBlockSourceUnionParam) GetMediaType() *string {
 // Returns a pointer to the underlying variant's property, if present.
 func (u BetaRequestDocumentBlockSourceUnionParam) GetType() *string {
 	if vt := u.OfBase64; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfText; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfContent; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfURL; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfFile; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	}
 	return nil
+}
+
+func init() {
+	apijson.RegisterUnion[BetaRequestDocumentBlockSourceUnionParam](
+		"type",
+		apijson.Discriminator[BetaBase64PDFSourceParam]("base64"),
+		apijson.Discriminator[BetaPlainTextSourceParam]("text"),
+		apijson.Discriminator[BetaContentBlockSourceParam]("content"),
+		apijson.Discriminator[BetaURLPDFSourceParam]("url"),
+		apijson.Discriminator[BetaFileDocumentSourceParam]("file"),
+	)
 }
 
 type BetaRequestMCPServerToolConfigurationParam struct {
@@ -6000,12 +15745,12 @@ func (r *BetaRequestMCPServerToolConfigurationParam) UnmarshalJSON(data []byte) 
 
 // The properties Name, Type, URL are required.
 type BetaRequestMCPServerURLDefinitionParam struct {
-	Name               string                                     `json:"name,required"`
-	URL                string                                     `json:"url,required"`
+	Name               string                                     `json:"name" api:"required"`
+	URL                string                                     `json:"url" api:"required"`
 	AuthorizationToken param.Opt[string]                          `json:"authorization_token,omitzero"`
 	ToolConfiguration  BetaRequestMCPServerToolConfigurationParam `json:"tool_configuration,omitzero"`
 	// This field can be elided, and will marshal its zero value as "url".
-	Type constant.URL `json:"type,required"`
+	Type constant.URL `json:"type" default:"url"`
 	paramObj
 }
 
@@ -6019,13 +15764,13 @@ func (r *BetaRequestMCPServerURLDefinitionParam) UnmarshalJSON(data []byte) erro
 
 // The properties ToolUseID, Type are required.
 type BetaRequestMCPToolResultBlockParam struct {
-	ToolUseID string          `json:"tool_use_id,required"`
+	ToolUseID string          `json:"tool_use_id" api:"required"`
 	IsError   param.Opt[bool] `json:"is_error,omitzero"`
 	// Create a cache control breakpoint at this content block.
 	CacheControl BetaCacheControlEphemeralParam                 `json:"cache_control,omitzero"`
 	Content      BetaRequestMCPToolResultBlockParamContentUnion `json:"content,omitzero"`
 	// This field can be elided, and will marshal its zero value as "mcp_tool_result".
-	Type constant.MCPToolResult `json:"type,required"`
+	Type constant.MCPToolResult `json:"type" default:"mcp_tool_result"`
 	paramObj
 }
 
@@ -6062,16 +15807,1280 @@ func (u *BetaRequestMCPToolResultBlockParamContentUnion) asAny() any {
 	return nil
 }
 
+// Mid-conversation directive to make a tool available.
+//
+// `tool` is a reference to a tool (or MCP toolset) declared in the request's
+// `tools`. Under the `inline-tools-2026-09-15` beta it may instead be a reference
+// to a tool defined earlier in `messages`, or a `tool_definition` object that
+// carries an inline tool definition in `definition` (the same object a `tools`
+// entry holds). An `mcp_toolset` definition also requires the
+// `mcp-client-2026-09-15` beta. The tool is offered to the model from this point
+// in the conversation onward.
+//
+// The properties Tool, Type are required.
+type BetaRequestToolAdditionBlockParam struct {
+	Tool BetaRequestToolAdditionBlockToolUnionParam `json:"tool,omitzero" api:"required"`
+	// Create a cache control breakpoint at this content block.
+	CacheControl BetaCacheControlEphemeralParam `json:"cache_control,omitzero"`
+	// This field can be elided, and will marshal its zero value as "tool_addition".
+	Type constant.ToolAddition `json:"type" default:"tool_addition"`
+	paramObj
+}
+
+func (r BetaRequestToolAdditionBlockParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaRequestToolAdditionBlockParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaRequestToolAdditionBlockParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Only one field can be non-zero.
+//
+// Use [param.IsOmitted] to confirm if a field is set.
+type BetaRequestToolAdditionBlockToolUnionParam struct {
+	OfToolReference       *BetaToolChangeToolReferenceParam       `json:",omitzero,inline"`
+	OfMCPToolReference    *BetaToolChangeMCPToolReferenceParam    `json:",omitzero,inline"`
+	OfMCPToolsetReference *BetaToolChangeMCPToolsetReferenceParam `json:",omitzero,inline"`
+	OfToolDefinition      *BetaToolChangeToolDefinitionParam      `json:",omitzero,inline"`
+	paramUnion
+}
+
+func (u BetaRequestToolAdditionBlockToolUnionParam) MarshalJSON() ([]byte, error) {
+	return param.MarshalUnion(u, u.OfToolReference, u.OfMCPToolReference, u.OfMCPToolsetReference, u.OfToolDefinition)
+}
+func (u *BetaRequestToolAdditionBlockToolUnionParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, u)
+}
+
+func (u *BetaRequestToolAdditionBlockToolUnionParam) asAny() any {
+	if !param.IsOmitted(u.OfToolReference) {
+		return u.OfToolReference
+	} else if !param.IsOmitted(u.OfMCPToolReference) {
+		return u.OfMCPToolReference
+	} else if !param.IsOmitted(u.OfMCPToolsetReference) {
+		return u.OfMCPToolsetReference
+	} else if !param.IsOmitted(u.OfToolDefinition) {
+		return u.OfToolDefinition
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u BetaRequestToolAdditionBlockToolUnionParam) GetDefinition() *BetaToolUnionParam {
+	if vt := u.OfToolDefinition; vt != nil {
+		return &vt.Definition
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u BetaRequestToolAdditionBlockToolUnionParam) GetName() *string {
+	if vt := u.OfToolReference; vt != nil {
+		return (*string)(&vt.Name)
+	} else if vt := u.OfMCPToolReference; vt != nil {
+		return (*string)(&vt.Name)
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u BetaRequestToolAdditionBlockToolUnionParam) GetType() *string {
+	if vt := u.OfToolReference; vt != nil {
+		return paramutil.AddrOrDefault(vt.Type)
+	} else if vt := u.OfMCPToolReference; vt != nil {
+		return paramutil.AddrOrDefault(vt.Type)
+	} else if vt := u.OfMCPToolsetReference; vt != nil {
+		return paramutil.AddrOrDefault(vt.Type)
+	} else if vt := u.OfToolDefinition; vt != nil {
+		return paramutil.AddrOrDefault(vt.Type)
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u BetaRequestToolAdditionBlockToolUnionParam) GetServerName() *string {
+	if vt := u.OfMCPToolReference; vt != nil {
+		return (*string)(&vt.ServerName)
+	} else if vt := u.OfMCPToolsetReference; vt != nil {
+		return (*string)(&vt.ServerName)
+	}
+	return nil
+}
+
+func init() {
+	apijson.RegisterUnion[BetaRequestToolAdditionBlockToolUnionParam](
+		"type",
+		apijson.Discriminator[BetaToolChangeToolReferenceParam]("tool_reference"),
+		apijson.Discriminator[BetaToolChangeMCPToolReferenceParam]("mcp_tool_reference"),
+		apijson.Discriminator[BetaToolChangeMCPToolsetReferenceParam]("mcp_toolset_reference"),
+		apijson.Discriminator[BetaToolChangeToolDefinitionParam]("tool_definition"),
+	)
+}
+
+// Mid-conversation directive to withdraw a tool.
+//
+// `tool` references a tool (or MCP toolset) by name: one declared in the request's
+// `tools` or defined earlier in `messages`. It is no longer offered to the model
+// from this point in the conversation onward.
+//
+// The properties Tool, Type are required.
+type BetaRequestToolRemovalBlockParam struct {
+	Tool BetaRequestToolRemovalBlockToolUnionParam `json:"tool,omitzero" api:"required"`
+	// Create a cache control breakpoint at this content block.
+	CacheControl BetaCacheControlEphemeralParam `json:"cache_control,omitzero"`
+	// This field can be elided, and will marshal its zero value as "tool_removal".
+	Type constant.ToolRemoval `json:"type" default:"tool_removal"`
+	paramObj
+}
+
+func (r BetaRequestToolRemovalBlockParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaRequestToolRemovalBlockParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaRequestToolRemovalBlockParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Only one field can be non-zero.
+//
+// Use [param.IsOmitted] to confirm if a field is set.
+type BetaRequestToolRemovalBlockToolUnionParam struct {
+	OfToolReference       *BetaToolChangeToolReferenceParam       `json:",omitzero,inline"`
+	OfMCPToolReference    *BetaToolChangeMCPToolReferenceParam    `json:",omitzero,inline"`
+	OfMCPToolsetReference *BetaToolChangeMCPToolsetReferenceParam `json:",omitzero,inline"`
+	paramUnion
+}
+
+func (u BetaRequestToolRemovalBlockToolUnionParam) MarshalJSON() ([]byte, error) {
+	return param.MarshalUnion(u, u.OfToolReference, u.OfMCPToolReference, u.OfMCPToolsetReference)
+}
+func (u *BetaRequestToolRemovalBlockToolUnionParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, u)
+}
+
+func (u *BetaRequestToolRemovalBlockToolUnionParam) asAny() any {
+	if !param.IsOmitted(u.OfToolReference) {
+		return u.OfToolReference
+	} else if !param.IsOmitted(u.OfMCPToolReference) {
+		return u.OfMCPToolReference
+	} else if !param.IsOmitted(u.OfMCPToolsetReference) {
+		return u.OfMCPToolsetReference
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u BetaRequestToolRemovalBlockToolUnionParam) GetName() *string {
+	if vt := u.OfToolReference; vt != nil {
+		return (*string)(&vt.Name)
+	} else if vt := u.OfMCPToolReference; vt != nil {
+		return (*string)(&vt.Name)
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u BetaRequestToolRemovalBlockToolUnionParam) GetType() *string {
+	if vt := u.OfToolReference; vt != nil {
+		return paramutil.AddrOrDefault(vt.Type)
+	} else if vt := u.OfMCPToolReference; vt != nil {
+		return paramutil.AddrOrDefault(vt.Type)
+	} else if vt := u.OfMCPToolsetReference; vt != nil {
+		return paramutil.AddrOrDefault(vt.Type)
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u BetaRequestToolRemovalBlockToolUnionParam) GetServerName() *string {
+	if vt := u.OfMCPToolReference; vt != nil {
+		return (*string)(&vt.ServerName)
+	} else if vt := u.OfMCPToolsetReference; vt != nil {
+		return (*string)(&vt.ServerName)
+	}
+	return nil
+}
+
+func init() {
+	apijson.RegisterUnion[BetaRequestToolRemovalBlockToolUnionParam](
+		"type",
+		apijson.Discriminator[BetaToolChangeToolReferenceParam]("tool_reference"),
+		apijson.Discriminator[BetaToolChangeMCPToolReferenceParam]("mcp_tool_reference"),
+		apijson.Discriminator[BetaToolChangeMCPToolsetReferenceParam]("mcp_toolset_reference"),
+	)
+}
+
+// A custom tool definition, as sent.
+type BetaResponseTool struct {
+	// [JSON schema](https://json-schema.org/draft/2020-12) for this tool's input.
+	//
+	// This defines the shape of the `input` that your tool accepts and that the model
+	// will produce.
+	InputSchema BetaResponseToolInputSchema `json:"input_schema" api:"required"`
+	// Name of the tool.
+	//
+	// This is how the tool will be called by the model and in `tool_use` blocks.
+	Name string `json:"name" api:"required"`
+	// Any of "direct", "code_execution_20250825", "code_execution_20260120",
+	// "code_execution_20260521".
+	AllowedCallers []string `json:"allowed_callers"`
+	// If true, tool will not be included in initial system prompt. Only loaded when
+	// returned via tool_reference from tool search.
+	DeferLoading bool `json:"defer_loading"`
+	// Description of what this tool does.
+	//
+	// Tool descriptions should be as detailed as possible. The more information that
+	// the model has about what the tool is and how to use it, the better it will
+	// perform. You can use natural language descriptions to reinforce important
+	// aspects of the tool input JSON schema.
+	Description string `json:"description"`
+	// Enable eager input streaming for this tool. When true, tool input parameters
+	// will be streamed incrementally as they are generated, and types will be inferred
+	// on-the-fly rather than buffering the full JSON output. When false, streaming is
+	// disabled for this tool even if the fine-grained-tool-streaming beta is active.
+	// When null (default), uses the default behavior based on beta headers.
+	EagerInputStreaming bool             `json:"eager_input_streaming" api:"nullable"`
+	InputExamples       []map[string]any `json:"input_examples"`
+	// When true, guarantees schema validation on tool names and inputs
+	Strict bool `json:"strict"`
+	// Any of "custom".
+	Type BetaResponseToolType `json:"type" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		InputSchema         respjson.Field
+		Name                respjson.Field
+		AllowedCallers      respjson.Field
+		DeferLoading        respjson.Field
+		Description         respjson.Field
+		EagerInputStreaming respjson.Field
+		InputExamples       respjson.Field
+		Strict              respjson.Field
+		Type                respjson.Field
+		ExtraFields         map[string]respjson.Field
+		raw                 string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaResponseTool) RawJSON() string { return r.JSON.raw }
+func (r *BetaResponseTool) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaResponseToolType string
+
+const (
+	BetaResponseToolTypeCustom BetaResponseToolType = "custom"
+)
+
+// An entry of a `compaction` block's `tool_changes`: a tool the compacted range
+// made available, as a reference to a `tools` entry or MCP toolset, or as the tool
+// definition in effect at the end of the range, by value. Send it back unchanged.
+type BetaResponseToolAdditionBlock struct {
+	// The tool made available: a reference to a `tools` entry or MCP toolset, or a
+	// `tool_definition` carrying the definition by value.
+	Tool BetaResponseToolAdditionBlockToolUnion `json:"tool" api:"required"`
+	Type constant.ToolAddition                  `json:"type" default:"tool_addition"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Tool        respjson.Field
+		Type        respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaResponseToolAdditionBlock) RawJSON() string { return r.JSON.raw }
+func (r *BetaResponseToolAdditionBlock) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// BetaResponseToolAdditionBlockToolUnion contains all possible properties and
+// values from [BetaResponseToolChangeToolReference],
+// [BetaResponseToolChangeMCPToolReference],
+// [BetaResponseToolChangeMCPToolsetReference], [BetaToolChangeToolDefinition].
+//
+// Use the [BetaResponseToolAdditionBlockToolUnion.AsAny] method to switch on the
+// variant.
+//
+// Use the methods beginning with 'As' to cast the union to one of its variants.
+type BetaResponseToolAdditionBlockToolUnion struct {
+	Name string `json:"name"`
+	// Any of "tool_reference", "mcp_tool_reference", "mcp_toolset_reference",
+	// "tool_definition".
+	Type       string `json:"type"`
+	ServerName string `json:"server_name"`
+	// This field is from variant [BetaToolChangeToolDefinition].
+	Definition BetaResponseToolUnion `json:"definition"`
+	JSON       struct {
+		Name       respjson.Field
+		Type       respjson.Field
+		ServerName respjson.Field
+		Definition respjson.Field
+		raw        string
+	} `json:"-"`
+}
+
+// anyBetaResponseToolAdditionBlockTool is implemented by each variant of
+// [BetaResponseToolAdditionBlockToolUnion] to add type safety for the return type
+// of [BetaResponseToolAdditionBlockToolUnion.AsAny]
+type anyBetaResponseToolAdditionBlockTool interface {
+	implBetaResponseToolAdditionBlockToolUnion()
+}
+
+func (BetaResponseToolChangeToolReference) implBetaResponseToolAdditionBlockToolUnion()       {}
+func (BetaResponseToolChangeMCPToolReference) implBetaResponseToolAdditionBlockToolUnion()    {}
+func (BetaResponseToolChangeMCPToolsetReference) implBetaResponseToolAdditionBlockToolUnion() {}
+func (BetaToolChangeToolDefinition) implBetaResponseToolAdditionBlockToolUnion()              {}
+
+// Use the following switch statement to find the correct variant
+//
+//	switch variant := BetaResponseToolAdditionBlockToolUnion.AsAny().(type) {
+//	case anthropic.BetaResponseToolChangeToolReference:
+//	case anthropic.BetaResponseToolChangeMCPToolReference:
+//	case anthropic.BetaResponseToolChangeMCPToolsetReference:
+//	case anthropic.BetaToolChangeToolDefinition:
+//	default:
+//	  fmt.Errorf("no variant present")
+//	}
+func (u BetaResponseToolAdditionBlockToolUnion) AsAny() anyBetaResponseToolAdditionBlockTool {
+	switch u.Type {
+	case "tool_reference":
+		return u.AsToolReference()
+	case "mcp_tool_reference":
+		return u.AsMCPToolReference()
+	case "mcp_toolset_reference":
+		return u.AsMCPToolsetReference()
+	case "tool_definition":
+		return u.AsToolDefinition()
+	}
+	return nil
+}
+
+func (u BetaResponseToolAdditionBlockToolUnion) AsToolReference() (v BetaResponseToolChangeToolReference) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaResponseToolAdditionBlockToolUnion) AsMCPToolReference() (v BetaResponseToolChangeMCPToolReference) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaResponseToolAdditionBlockToolUnion) AsMCPToolsetReference() (v BetaResponseToolChangeMCPToolsetReference) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaResponseToolAdditionBlockToolUnion) AsToolDefinition() (v BetaToolChangeToolDefinition) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+// Returns the unmodified JSON received from the API
+func (u BetaResponseToolAdditionBlockToolUnion) RawJSON() string { return u.JSON.raw }
+
+func (r *BetaResponseToolAdditionBlockToolUnion) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Reference to a single MCP tool, by its server and its name on that server, as a
+// `compaction` block's `tool_changes` entry reports it. Send it back unchanged
+// with the block.
+type BetaResponseToolChangeMCPToolReference struct {
+	Name       string                    `json:"name" api:"required"`
+	ServerName string                    `json:"server_name" api:"required"`
+	Type       constant.MCPToolReference `json:"type" default:"mcp_tool_reference"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Name        respjson.Field
+		ServerName  respjson.Field
+		Type        respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaResponseToolChangeMCPToolReference) RawJSON() string { return r.JSON.raw }
+func (r *BetaResponseToolChangeMCPToolReference) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Reference to every tool in the named MCP server's toolset, as a `compaction`
+// block's `tool_changes` entry reports it. Send it back unchanged with the block.
+type BetaResponseToolChangeMCPToolsetReference struct {
+	ServerName string                       `json:"server_name" api:"required"`
+	Type       constant.MCPToolsetReference `json:"type" default:"mcp_toolset_reference"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ServerName  respjson.Field
+		Type        respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaResponseToolChangeMCPToolsetReference) RawJSON() string { return r.JSON.raw }
+func (r *BetaResponseToolChangeMCPToolsetReference) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Reference to a single tool, by the name the model uses to call it, as a
+// `compaction` block's `tool_changes` entry reports it: a tool declared in `tools`
+// or defined by an earlier `tool_addition` block. Send it back unchanged with the
+// block.
+type BetaResponseToolChangeToolReference struct {
+	Name string                 `json:"name" api:"required"`
+	Type constant.ToolReference `json:"type" default:"tool_reference"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Name        respjson.Field
+		Type        respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaResponseToolChangeToolReference) RawJSON() string { return r.JSON.raw }
+func (r *BetaResponseToolChangeToolReference) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// [JSON schema](https://json-schema.org/draft/2020-12) for this tool's input.
+//
+// This defines the shape of the `input` that your tool accepts and that the model
+// will produce.
+type BetaResponseToolInputSchema struct {
+	Type        constant.Object `json:"type" default:"object"`
+	Properties  map[string]any  `json:"properties" api:"nullable"`
+	Required    []string        `json:"required" api:"nullable"`
+	ExtraFields map[string]any  `json:"" api:"extrafields"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Type        respjson.Field
+		Properties  respjson.Field
+		Required    respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaResponseToolInputSchema) RawJSON() string { return r.JSON.raw }
+func (r *BetaResponseToolInputSchema) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// An entry of a `compaction` block's `tool_changes`: a tool of the request's
+// `tools` (or an MCP tool or toolset) that the compacted range withdrew. Send it
+// back unchanged.
+type BetaResponseToolRemovalBlock struct {
+	// A reference to the withdrawn `tools` entry, MCP tool or MCP toolset.
+	Tool BetaResponseToolRemovalBlockToolUnion `json:"tool" api:"required"`
+	Type constant.ToolRemoval                  `json:"type" default:"tool_removal"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Tool        respjson.Field
+		Type        respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaResponseToolRemovalBlock) RawJSON() string { return r.JSON.raw }
+func (r *BetaResponseToolRemovalBlock) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// BetaResponseToolRemovalBlockToolUnion contains all possible properties and
+// values from [BetaResponseToolChangeToolReference],
+// [BetaResponseToolChangeMCPToolReference],
+// [BetaResponseToolChangeMCPToolsetReference].
+//
+// Use the [BetaResponseToolRemovalBlockToolUnion.AsAny] method to switch on the
+// variant.
+//
+// Use the methods beginning with 'As' to cast the union to one of its variants.
+type BetaResponseToolRemovalBlockToolUnion struct {
+	Name string `json:"name"`
+	// Any of "tool_reference", "mcp_tool_reference", "mcp_toolset_reference".
+	Type       string `json:"type"`
+	ServerName string `json:"server_name"`
+	JSON       struct {
+		Name       respjson.Field
+		Type       respjson.Field
+		ServerName respjson.Field
+		raw        string
+	} `json:"-"`
+}
+
+// anyBetaResponseToolRemovalBlockTool is implemented by each variant of
+// [BetaResponseToolRemovalBlockToolUnion] to add type safety for the return type
+// of [BetaResponseToolRemovalBlockToolUnion.AsAny]
+type anyBetaResponseToolRemovalBlockTool interface {
+	implBetaResponseToolRemovalBlockToolUnion()
+}
+
+func (BetaResponseToolChangeToolReference) implBetaResponseToolRemovalBlockToolUnion()       {}
+func (BetaResponseToolChangeMCPToolReference) implBetaResponseToolRemovalBlockToolUnion()    {}
+func (BetaResponseToolChangeMCPToolsetReference) implBetaResponseToolRemovalBlockToolUnion() {}
+
+// Use the following switch statement to find the correct variant
+//
+//	switch variant := BetaResponseToolRemovalBlockToolUnion.AsAny().(type) {
+//	case anthropic.BetaResponseToolChangeToolReference:
+//	case anthropic.BetaResponseToolChangeMCPToolReference:
+//	case anthropic.BetaResponseToolChangeMCPToolsetReference:
+//	default:
+//	  fmt.Errorf("no variant present")
+//	}
+func (u BetaResponseToolRemovalBlockToolUnion) AsAny() anyBetaResponseToolRemovalBlockTool {
+	switch u.Type {
+	case "tool_reference":
+		return u.AsToolReference()
+	case "mcp_tool_reference":
+		return u.AsMCPToolReference()
+	case "mcp_toolset_reference":
+		return u.AsMCPToolsetReference()
+	}
+	return nil
+}
+
+func (u BetaResponseToolRemovalBlockToolUnion) AsToolReference() (v BetaResponseToolChangeToolReference) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaResponseToolRemovalBlockToolUnion) AsMCPToolReference() (v BetaResponseToolChangeMCPToolReference) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaResponseToolRemovalBlockToolUnion) AsMCPToolsetReference() (v BetaResponseToolChangeMCPToolsetReference) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+// Returns the unmodified JSON received from the API
+func (u BetaResponseToolRemovalBlockToolUnion) RawJSON() string { return u.JSON.raw }
+
+func (r *BetaResponseToolRemovalBlockToolUnion) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// BetaResponseToolUnion contains all possible properties and values from
+// [BetaResponseTool], [BetaToolBash20241022], [BetaToolBash20250124],
+// [BetaCodeExecutionTool20250522], [BetaCodeExecutionTool20250825],
+// [BetaCodeExecutionTool20260120], [BetaCodeExecutionTool20260521],
+// [BetaBrowserToolset20260801], [BetaToolComputerUse20241022],
+// [BetaMemoryTool20250818], [BetaToolComputerUse20250124],
+// [BetaToolTextEditor20241022], [BetaToolComputerUse20251124],
+// [BetaComputerToolset20260801], [BetaToolTextEditor20250124],
+// [BetaToolTextEditor20250429], [BetaToolTextEditor20250728],
+// [BetaWebSearchTool20250305], [BetaWebFetchTool20250910],
+// [BetaWebSearchTool20260209], [BetaWebFetchTool20260209],
+// [BetaWebFetchTool20260309], [BetaWebSearchTool20260318],
+// [BetaWebFetchTool20260318], [BetaAdvisorTool20260301],
+// [BetaToolSearchToolBm25_20251119], [BetaToolSearchToolRegex20251119],
+// [BetaMCPToolset].
+//
+// Use the methods beginning with 'As' to cast the union to one of its variants.
+type BetaResponseToolUnion struct {
+	// This field is from variant [BetaResponseTool].
+	InputSchema    BetaResponseToolInputSchema `json:"input_schema"`
+	Name           string                      `json:"name"`
+	AllowedCallers []string                    `json:"allowed_callers"`
+	DeferLoading   bool                        `json:"defer_loading"`
+	// This field is from variant [BetaResponseTool].
+	Description string `json:"description"`
+	// This field is from variant [BetaResponseTool].
+	EagerInputStreaming bool             `json:"eager_input_streaming"`
+	InputExamples       []map[string]any `json:"input_examples"`
+	Strict              bool             `json:"strict"`
+	Type                string           `json:"type"`
+	// This field is from variant [BetaToolBash20241022].
+	CacheControl BetaCacheControlEphemeral `json:"cache_control"`
+	// This field is a union of [BetaBrowserToolsetConfigs],
+	// [BetaComputerToolsetConfigs], [map[string]BetaMCPToolConfig]
+	Configs         BetaResponseToolUnionConfigs `json:"configs"`
+	DisplayHeightPx int64                        `json:"display_height_px"`
+	DisplayWidthPx  int64                        `json:"display_width_px"`
+	DisplayNumber   int64                        `json:"display_number"`
+	// This field is from variant [BetaToolComputerUse20251124].
+	EnableZoom bool `json:"enable_zoom"`
+	// This field is from variant [BetaToolTextEditor20250728].
+	MaxCharacters  int64    `json:"max_characters"`
+	AllowedDomains []string `json:"allowed_domains"`
+	BlockedDomains []string `json:"blocked_domains"`
+	MaxUses        int64    `json:"max_uses"`
+	// This field is from variant [BetaWebSearchTool20250305].
+	UserLocation BetaUserLocation `json:"user_location"`
+	// This field is from variant [BetaWebFetchTool20250910].
+	Citations        BetaCitationsConfigParamResp `json:"citations"`
+	MaxContentTokens int64                        `json:"max_content_tokens"`
+	// This field is from variant [BetaWebFetchTool20250910].
+	URLSources        BetaWebFetchURLSources `json:"url_sources"`
+	UseCache          bool                   `json:"use_cache"`
+	ResponseInclusion string                 `json:"response_inclusion"`
+	// This field is from variant [BetaAdvisorTool20260301].
+	Model Model `json:"model"`
+	// This field is from variant [BetaAdvisorTool20260301].
+	Caching BetaCacheControlEphemeral `json:"caching"`
+	// This field is from variant [BetaAdvisorTool20260301].
+	MaxTokens int64 `json:"max_tokens"`
+	// This field is from variant [BetaMCPToolset].
+	MCPServerName string `json:"mcp_server_name"`
+	// This field is from variant [BetaMCPToolset].
+	DefaultConfig BetaMCPToolDefaultConfig `json:"default_config"`
+	// This field is from variant [BetaMCPToolset].
+	Tools []BetaMCPToolParamResp `json:"tools"`
+	JSON  struct {
+		InputSchema         respjson.Field
+		Name                respjson.Field
+		AllowedCallers      respjson.Field
+		DeferLoading        respjson.Field
+		Description         respjson.Field
+		EagerInputStreaming respjson.Field
+		InputExamples       respjson.Field
+		Strict              respjson.Field
+		Type                respjson.Field
+		CacheControl        respjson.Field
+		Configs             respjson.Field
+		DisplayHeightPx     respjson.Field
+		DisplayWidthPx      respjson.Field
+		DisplayNumber       respjson.Field
+		EnableZoom          respjson.Field
+		MaxCharacters       respjson.Field
+		AllowedDomains      respjson.Field
+		BlockedDomains      respjson.Field
+		MaxUses             respjson.Field
+		UserLocation        respjson.Field
+		Citations           respjson.Field
+		MaxContentTokens    respjson.Field
+		URLSources          respjson.Field
+		UseCache            respjson.Field
+		ResponseInclusion   respjson.Field
+		Model               respjson.Field
+		Caching             respjson.Field
+		MaxTokens           respjson.Field
+		MCPServerName       respjson.Field
+		DefaultConfig       respjson.Field
+		Tools               respjson.Field
+		raw                 string
+	} `json:"-"`
+}
+
+func (u BetaResponseToolUnion) AsResponseTool() (v BetaResponseTool) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaResponseToolUnion) AsBashTool20241022() (v BetaToolBash20241022) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaResponseToolUnion) AsBashTool20250124() (v BetaToolBash20250124) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaResponseToolUnion) AsCodeExecutionTool20250522() (v BetaCodeExecutionTool20250522) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaResponseToolUnion) AsCodeExecutionTool20250825() (v BetaCodeExecutionTool20250825) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaResponseToolUnion) AsCodeExecutionTool20260120() (v BetaCodeExecutionTool20260120) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaResponseToolUnion) AsCodeExecutionTool20260521() (v BetaCodeExecutionTool20260521) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaResponseToolUnion) AsBrowserToolset20260801() (v BetaBrowserToolset20260801) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaResponseToolUnion) AsComputerUseTool20241022() (v BetaToolComputerUse20241022) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaResponseToolUnion) AsMemoryTool20250818() (v BetaMemoryTool20250818) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaResponseToolUnion) AsComputerUseTool20250124() (v BetaToolComputerUse20250124) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaResponseToolUnion) AsTextEditor20241022() (v BetaToolTextEditor20241022) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaResponseToolUnion) AsComputerUseTool20251124() (v BetaToolComputerUse20251124) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaResponseToolUnion) AsComputerToolset20260801() (v BetaComputerToolset20260801) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaResponseToolUnion) AsTextEditor20250124() (v BetaToolTextEditor20250124) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaResponseToolUnion) AsTextEditor20250429() (v BetaToolTextEditor20250429) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaResponseToolUnion) AsTextEditor20250728() (v BetaToolTextEditor20250728) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaResponseToolUnion) AsWebSearchTool20250305() (v BetaWebSearchTool20250305) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaResponseToolUnion) AsWebFetchTool20250910() (v BetaWebFetchTool20250910) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaResponseToolUnion) AsWebSearchTool20260209() (v BetaWebSearchTool20260209) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaResponseToolUnion) AsWebFetchTool20260209() (v BetaWebFetchTool20260209) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaResponseToolUnion) AsWebFetchTool20260309() (v BetaWebFetchTool20260309) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaResponseToolUnion) AsWebSearchTool20260318() (v BetaWebSearchTool20260318) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaResponseToolUnion) AsWebFetchTool20260318() (v BetaWebFetchTool20260318) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaResponseToolUnion) AsAdvisorTool20260301() (v BetaAdvisorTool20260301) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaResponseToolUnion) AsToolSearchToolBm25_20251119() (v BetaToolSearchToolBm25_20251119) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaResponseToolUnion) AsToolSearchToolRegex20251119() (v BetaToolSearchToolRegex20251119) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaResponseToolUnion) AsMCPToolset() (v BetaMCPToolset) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+// Returns the unmodified JSON received from the API
+func (u BetaResponseToolUnion) RawJSON() string { return u.JSON.raw }
+
+func (r *BetaResponseToolUnion) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// BetaResponseToolUnionConfigs is an implicit subunion of [BetaResponseToolUnion].
+// BetaResponseToolUnionConfigs provides convenient access to the sub-properties of
+// the union.
+//
+// For type safety it is recommended to directly use a variant of the
+// [BetaResponseToolUnion].
+type BetaResponseToolUnionConfigs struct {
+	// This field is from variant [BetaBrowserToolsetConfigs].
+	CloseTab BetaBrowserCloseTabConfig `json:"close_tab"`
+	// This field is a union of [BetaBrowserDoubleClickConfig],
+	// [BetaComputerDoubleClickConfig]
+	DoubleClick BetaResponseToolUnionConfigsDoubleClick `json:"double_click"`
+	// This field is from variant [BetaBrowserToolsetConfigs].
+	FileUpload BetaBrowserFileUploadConfig `json:"file_upload"`
+	// This field is from variant [BetaBrowserToolsetConfigs].
+	Find BetaBrowserFindConfig `json:"find"`
+	// This field is from variant [BetaBrowserToolsetConfigs].
+	FormInput BetaBrowserFormInputConfig `json:"form_input"`
+	// This field is from variant [BetaBrowserToolsetConfigs].
+	GetPageText BetaBrowserGetPageTextConfig `json:"get_page_text"`
+	// This field is a union of [BetaBrowserHoldKeyConfig], [BetaComputerHoldKeyConfig]
+	HoldKey BetaResponseToolUnionConfigsHoldKey `json:"hold_key"`
+	// This field is from variant [BetaBrowserToolsetConfigs].
+	Hover BetaBrowserHoverConfig `json:"hover"`
+	// This field is from variant [BetaBrowserToolsetConfigs].
+	JavascriptExec BetaBrowserJavascriptExecConfig `json:"javascript_exec"`
+	// This field is a union of [BetaBrowserKeyConfig], [BetaComputerKeyConfig]
+	Key BetaResponseToolUnionConfigsKey `json:"key"`
+	// This field is a union of [BetaBrowserLeftClickConfig],
+	// [BetaComputerLeftClickConfig]
+	LeftClick BetaResponseToolUnionConfigsLeftClick `json:"left_click"`
+	// This field is a union of [BetaBrowserLeftClickDragConfig],
+	// [BetaComputerLeftClickDragConfig]
+	LeftClickDrag BetaResponseToolUnionConfigsLeftClickDrag `json:"left_click_drag"`
+	// This field is a union of [BetaBrowserLeftMouseDownConfig],
+	// [BetaComputerLeftMouseDownConfig]
+	LeftMouseDown BetaResponseToolUnionConfigsLeftMouseDown `json:"left_mouse_down"`
+	// This field is a union of [BetaBrowserLeftMouseUpConfig],
+	// [BetaComputerLeftMouseUpConfig]
+	LeftMouseUp BetaResponseToolUnionConfigsLeftMouseUp `json:"left_mouse_up"`
+	// This field is from variant [BetaBrowserToolsetConfigs].
+	ListTabs BetaBrowserListTabsConfig `json:"list_tabs"`
+	// This field is a union of [BetaBrowserMiddleClickConfig],
+	// [BetaComputerMiddleClickConfig]
+	MiddleClick BetaResponseToolUnionConfigsMiddleClick `json:"middle_click"`
+	// This field is a union of [BetaBrowserMouseMoveConfig],
+	// [BetaComputerMouseMoveConfig]
+	MouseMove BetaResponseToolUnionConfigsMouseMove `json:"mouse_move"`
+	// This field is from variant [BetaBrowserToolsetConfigs].
+	Navigate BetaBrowserNavigateConfig `json:"navigate"`
+	// This field is from variant [BetaBrowserToolsetConfigs].
+	NewTab BetaBrowserNewTabConfig `json:"new_tab"`
+	// This field is from variant [BetaBrowserToolsetConfigs].
+	ReadConsole BetaBrowserReadConsoleConfig `json:"read_console"`
+	// This field is from variant [BetaBrowserToolsetConfigs].
+	ReadNetwork BetaBrowserReadNetworkConfig `json:"read_network"`
+	// This field is from variant [BetaBrowserToolsetConfigs].
+	ReadPage BetaBrowserReadPageConfig `json:"read_page"`
+	// This field is a union of [BetaBrowserRightClickConfig],
+	// [BetaComputerRightClickConfig]
+	RightClick BetaResponseToolUnionConfigsRightClick `json:"right_click"`
+	// This field is a union of [BetaBrowserScreenshotConfig],
+	// [BetaComputerScreenshotConfig]
+	Screenshot BetaResponseToolUnionConfigsScreenshot `json:"screenshot"`
+	// This field is a union of [BetaBrowserScrollConfig], [BetaComputerScrollConfig]
+	Scroll BetaResponseToolUnionConfigsScroll `json:"scroll"`
+	// This field is from variant [BetaBrowserToolsetConfigs].
+	ScrollTo BetaBrowserScrollToConfig `json:"scroll_to"`
+	// This field is from variant [BetaBrowserToolsetConfigs].
+	SwitchTab BetaBrowserSwitchTabConfig `json:"switch_tab"`
+	// This field is a union of [BetaBrowserTripleClickConfig],
+	// [BetaComputerTripleClickConfig]
+	TripleClick BetaResponseToolUnionConfigsTripleClick `json:"triple_click"`
+	// This field is a union of [BetaBrowserTypeConfig], [BetaComputerTypeConfig]
+	Type BetaResponseToolUnionConfigsType `json:"type"`
+	// This field is a union of [BetaBrowserWaitConfig], [BetaComputerWaitConfig]
+	Wait BetaResponseToolUnionConfigsWait `json:"wait"`
+	// This field is a union of [BetaBrowserZoomConfig], [BetaComputerZoomConfig]
+	Zoom BetaResponseToolUnionConfigsZoom `json:"zoom"`
+	// This field is from variant [BetaComputerToolsetConfigs].
+	CursorPosition BetaComputerCursorPositionConfig `json:"cursor_position"`
+	// This field is from variant [map[string]BetaMCPToolConfig].
+	DeferLoading bool `json:"defer_loading"`
+	// This field is from variant [map[string]BetaMCPToolConfig].
+	Enabled bool `json:"enabled"`
+	JSON    struct {
+		CloseTab       respjson.Field
+		DoubleClick    respjson.Field
+		FileUpload     respjson.Field
+		Find           respjson.Field
+		FormInput      respjson.Field
+		GetPageText    respjson.Field
+		HoldKey        respjson.Field
+		Hover          respjson.Field
+		JavascriptExec respjson.Field
+		Key            respjson.Field
+		LeftClick      respjson.Field
+		LeftClickDrag  respjson.Field
+		LeftMouseDown  respjson.Field
+		LeftMouseUp    respjson.Field
+		ListTabs       respjson.Field
+		MiddleClick    respjson.Field
+		MouseMove      respjson.Field
+		Navigate       respjson.Field
+		NewTab         respjson.Field
+		ReadConsole    respjson.Field
+		ReadNetwork    respjson.Field
+		ReadPage       respjson.Field
+		RightClick     respjson.Field
+		Screenshot     respjson.Field
+		Scroll         respjson.Field
+		ScrollTo       respjson.Field
+		SwitchTab      respjson.Field
+		TripleClick    respjson.Field
+		Type           respjson.Field
+		Wait           respjson.Field
+		Zoom           respjson.Field
+		CursorPosition respjson.Field
+		DeferLoading   respjson.Field
+		Enabled        respjson.Field
+		raw            string
+	} `json:"-"`
+}
+
+func (r *BetaResponseToolUnionConfigs) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// BetaResponseToolUnionConfigsDoubleClick is an implicit subunion of
+// [BetaResponseToolUnion]. BetaResponseToolUnionConfigsDoubleClick provides
+// convenient access to the sub-properties of the union.
+//
+// For type safety it is recommended to directly use a variant of the
+// [BetaResponseToolUnion].
+type BetaResponseToolUnionConfigsDoubleClick struct {
+	DeferLoading bool `json:"defer_loading"`
+	Enabled      bool `json:"enabled"`
+	JSON         struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+func (r *BetaResponseToolUnionConfigsDoubleClick) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// BetaResponseToolUnionConfigsHoldKey is an implicit subunion of
+// [BetaResponseToolUnion]. BetaResponseToolUnionConfigsHoldKey provides convenient
+// access to the sub-properties of the union.
+//
+// For type safety it is recommended to directly use a variant of the
+// [BetaResponseToolUnion].
+type BetaResponseToolUnionConfigsHoldKey struct {
+	DeferLoading bool `json:"defer_loading"`
+	Enabled      bool `json:"enabled"`
+	JSON         struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+func (r *BetaResponseToolUnionConfigsHoldKey) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// BetaResponseToolUnionConfigsKey is an implicit subunion of
+// [BetaResponseToolUnion]. BetaResponseToolUnionConfigsKey provides convenient
+// access to the sub-properties of the union.
+//
+// For type safety it is recommended to directly use a variant of the
+// [BetaResponseToolUnion].
+type BetaResponseToolUnionConfigsKey struct {
+	DeferLoading bool `json:"defer_loading"`
+	Enabled      bool `json:"enabled"`
+	JSON         struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+func (r *BetaResponseToolUnionConfigsKey) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// BetaResponseToolUnionConfigsLeftClick is an implicit subunion of
+// [BetaResponseToolUnion]. BetaResponseToolUnionConfigsLeftClick provides
+// convenient access to the sub-properties of the union.
+//
+// For type safety it is recommended to directly use a variant of the
+// [BetaResponseToolUnion].
+type BetaResponseToolUnionConfigsLeftClick struct {
+	DeferLoading bool `json:"defer_loading"`
+	Enabled      bool `json:"enabled"`
+	JSON         struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+func (r *BetaResponseToolUnionConfigsLeftClick) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// BetaResponseToolUnionConfigsLeftClickDrag is an implicit subunion of
+// [BetaResponseToolUnion]. BetaResponseToolUnionConfigsLeftClickDrag provides
+// convenient access to the sub-properties of the union.
+//
+// For type safety it is recommended to directly use a variant of the
+// [BetaResponseToolUnion].
+type BetaResponseToolUnionConfigsLeftClickDrag struct {
+	DeferLoading bool `json:"defer_loading"`
+	Enabled      bool `json:"enabled"`
+	JSON         struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+func (r *BetaResponseToolUnionConfigsLeftClickDrag) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// BetaResponseToolUnionConfigsLeftMouseDown is an implicit subunion of
+// [BetaResponseToolUnion]. BetaResponseToolUnionConfigsLeftMouseDown provides
+// convenient access to the sub-properties of the union.
+//
+// For type safety it is recommended to directly use a variant of the
+// [BetaResponseToolUnion].
+type BetaResponseToolUnionConfigsLeftMouseDown struct {
+	DeferLoading bool `json:"defer_loading"`
+	Enabled      bool `json:"enabled"`
+	JSON         struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+func (r *BetaResponseToolUnionConfigsLeftMouseDown) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// BetaResponseToolUnionConfigsLeftMouseUp is an implicit subunion of
+// [BetaResponseToolUnion]. BetaResponseToolUnionConfigsLeftMouseUp provides
+// convenient access to the sub-properties of the union.
+//
+// For type safety it is recommended to directly use a variant of the
+// [BetaResponseToolUnion].
+type BetaResponseToolUnionConfigsLeftMouseUp struct {
+	DeferLoading bool `json:"defer_loading"`
+	Enabled      bool `json:"enabled"`
+	JSON         struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+func (r *BetaResponseToolUnionConfigsLeftMouseUp) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// BetaResponseToolUnionConfigsMiddleClick is an implicit subunion of
+// [BetaResponseToolUnion]. BetaResponseToolUnionConfigsMiddleClick provides
+// convenient access to the sub-properties of the union.
+//
+// For type safety it is recommended to directly use a variant of the
+// [BetaResponseToolUnion].
+type BetaResponseToolUnionConfigsMiddleClick struct {
+	DeferLoading bool `json:"defer_loading"`
+	Enabled      bool `json:"enabled"`
+	JSON         struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+func (r *BetaResponseToolUnionConfigsMiddleClick) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// BetaResponseToolUnionConfigsMouseMove is an implicit subunion of
+// [BetaResponseToolUnion]. BetaResponseToolUnionConfigsMouseMove provides
+// convenient access to the sub-properties of the union.
+//
+// For type safety it is recommended to directly use a variant of the
+// [BetaResponseToolUnion].
+type BetaResponseToolUnionConfigsMouseMove struct {
+	DeferLoading bool `json:"defer_loading"`
+	Enabled      bool `json:"enabled"`
+	JSON         struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+func (r *BetaResponseToolUnionConfigsMouseMove) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// BetaResponseToolUnionConfigsRightClick is an implicit subunion of
+// [BetaResponseToolUnion]. BetaResponseToolUnionConfigsRightClick provides
+// convenient access to the sub-properties of the union.
+//
+// For type safety it is recommended to directly use a variant of the
+// [BetaResponseToolUnion].
+type BetaResponseToolUnionConfigsRightClick struct {
+	DeferLoading bool `json:"defer_loading"`
+	Enabled      bool `json:"enabled"`
+	JSON         struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+func (r *BetaResponseToolUnionConfigsRightClick) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// BetaResponseToolUnionConfigsScreenshot is an implicit subunion of
+// [BetaResponseToolUnion]. BetaResponseToolUnionConfigsScreenshot provides
+// convenient access to the sub-properties of the union.
+//
+// For type safety it is recommended to directly use a variant of the
+// [BetaResponseToolUnion].
+type BetaResponseToolUnionConfigsScreenshot struct {
+	DeferLoading bool `json:"defer_loading"`
+	Enabled      bool `json:"enabled"`
+	JSON         struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+func (r *BetaResponseToolUnionConfigsScreenshot) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// BetaResponseToolUnionConfigsScroll is an implicit subunion of
+// [BetaResponseToolUnion]. BetaResponseToolUnionConfigsScroll provides convenient
+// access to the sub-properties of the union.
+//
+// For type safety it is recommended to directly use a variant of the
+// [BetaResponseToolUnion].
+type BetaResponseToolUnionConfigsScroll struct {
+	DeferLoading bool `json:"defer_loading"`
+	Enabled      bool `json:"enabled"`
+	JSON         struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+func (r *BetaResponseToolUnionConfigsScroll) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// BetaResponseToolUnionConfigsTripleClick is an implicit subunion of
+// [BetaResponseToolUnion]. BetaResponseToolUnionConfigsTripleClick provides
+// convenient access to the sub-properties of the union.
+//
+// For type safety it is recommended to directly use a variant of the
+// [BetaResponseToolUnion].
+type BetaResponseToolUnionConfigsTripleClick struct {
+	DeferLoading bool `json:"defer_loading"`
+	Enabled      bool `json:"enabled"`
+	JSON         struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+func (r *BetaResponseToolUnionConfigsTripleClick) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// BetaResponseToolUnionConfigsType is an implicit subunion of
+// [BetaResponseToolUnion]. BetaResponseToolUnionConfigsType provides convenient
+// access to the sub-properties of the union.
+//
+// For type safety it is recommended to directly use a variant of the
+// [BetaResponseToolUnion].
+type BetaResponseToolUnionConfigsType struct {
+	DeferLoading bool `json:"defer_loading"`
+	Enabled      bool `json:"enabled"`
+	JSON         struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+func (r *BetaResponseToolUnionConfigsType) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// BetaResponseToolUnionConfigsWait is an implicit subunion of
+// [BetaResponseToolUnion]. BetaResponseToolUnionConfigsWait provides convenient
+// access to the sub-properties of the union.
+//
+// For type safety it is recommended to directly use a variant of the
+// [BetaResponseToolUnion].
+type BetaResponseToolUnionConfigsWait struct {
+	DeferLoading bool `json:"defer_loading"`
+	Enabled      bool `json:"enabled"`
+	JSON         struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+func (r *BetaResponseToolUnionConfigsWait) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// BetaResponseToolUnionConfigsZoom is an implicit subunion of
+// [BetaResponseToolUnion]. BetaResponseToolUnionConfigsZoom provides convenient
+// access to the sub-properties of the union.
+//
+// For type safety it is recommended to directly use a variant of the
+// [BetaResponseToolUnion].
+type BetaResponseToolUnionConfigsZoom struct {
+	DeferLoading bool `json:"defer_loading"`
+	Enabled      bool `json:"enabled"`
+	JSON         struct {
+		DeferLoading respjson.Field
+		Enabled      respjson.Field
+		raw          string
+	} `json:"-"`
+}
+
+func (r *BetaResponseToolUnionConfigsZoom) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
 // The properties Content, Source, Title, Type are required.
 type BetaSearchResultBlockParam struct {
-	Content []BetaTextBlockParam `json:"content,omitzero,required"`
-	Source  string               `json:"source,required"`
-	Title   string               `json:"title,required"`
+	Content []BetaTextBlockParam `json:"content,omitzero" api:"required"`
+	Source  string               `json:"source" api:"required"`
+	Title   string               `json:"title" api:"required"`
 	// Create a cache control breakpoint at this content block.
 	CacheControl BetaCacheControlEphemeralParam `json:"cache_control,omitzero"`
 	Citations    BetaCitationsConfigParam       `json:"citations,omitzero"`
 	// This field can be elided, and will marshal its zero value as "search_result".
-	Type constant.SearchResult `json:"type,required"`
+	Type constant.SearchResult `json:"type" default:"search_result"`
 	paramObj
 }
 
@@ -6085,8 +17094,8 @@ func (r *BetaSearchResultBlockParam) UnmarshalJSON(data []byte) error {
 
 // Tool invocation generated by a server-side tool.
 type BetaServerToolCaller struct {
-	ToolID string                         `json:"tool_id,required"`
-	Type   constant.CodeExecution20250825 `json:"type,required"`
+	ToolID string                         `json:"tool_id" api:"required"`
+	Type   constant.CodeExecution20250825 `json:"type" default:"code_execution_20250825"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		ToolID      respjson.Field
@@ -6115,10 +17124,10 @@ func (r BetaServerToolCaller) ToParam() BetaServerToolCallerParam {
 //
 // The properties ToolID, Type are required.
 type BetaServerToolCallerParam struct {
-	ToolID string `json:"tool_id,required"`
+	ToolID string `json:"tool_id" api:"required"`
 	// This field can be elided, and will marshal its zero value as
 	// "code_execution_20250825".
-	Type constant.CodeExecution20250825 `json:"type,required"`
+	Type constant.CodeExecution20250825 `json:"type" default:"code_execution_20250825"`
 	paramObj
 }
 
@@ -6131,8 +17140,8 @@ func (r *BetaServerToolCallerParam) UnmarshalJSON(data []byte) error {
 }
 
 type BetaServerToolCaller20260120 struct {
-	ToolID string                         `json:"tool_id,required"`
-	Type   constant.CodeExecution20260120 `json:"type,required"`
+	ToolID string                         `json:"tool_id" api:"required"`
+	Type   constant.CodeExecution20260120 `json:"type" default:"code_execution_20260120"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		ToolID      respjson.Field
@@ -6160,10 +17169,10 @@ func (r BetaServerToolCaller20260120) ToParam() BetaServerToolCaller20260120Para
 
 // The properties ToolID, Type are required.
 type BetaServerToolCaller20260120Param struct {
-	ToolID string `json:"tool_id,required"`
+	ToolID string `json:"tool_id" api:"required"`
 	// This field can be elided, and will marshal its zero value as
 	// "code_execution_20260120".
-	Type constant.CodeExecution20260120 `json:"type,required"`
+	Type constant.CodeExecution20260120 `json:"type" default:"code_execution_20260120"`
 	paramObj
 }
 
@@ -6177,9 +17186,9 @@ func (r *BetaServerToolCaller20260120Param) UnmarshalJSON(data []byte) error {
 
 type BetaServerToolUsage struct {
 	// The number of web fetch tool requests.
-	WebFetchRequests int64 `json:"web_fetch_requests,required"`
+	WebFetchRequests int64 `json:"web_fetch_requests" api:"required"`
 	// The number of web search tool requests.
-	WebSearchRequests int64 `json:"web_search_requests,required"`
+	WebSearchRequests int64 `json:"web_search_requests" api:"required"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		WebFetchRequests  respjson.Field
@@ -6196,13 +17205,13 @@ func (r *BetaServerToolUsage) UnmarshalJSON(data []byte) error {
 }
 
 type BetaServerToolUseBlock struct {
-	ID    string `json:"id,required"`
-	Input any    `json:"input,required"`
-	// Any of "web_search", "web_fetch", "code_execution", "bash_code_execution",
-	// "text_editor_code_execution", "tool_search_tool_regex", "tool_search_tool_bm25".
-	Name BetaServerToolUseBlockName `json:"name,required"`
-	Type constant.ServerToolUse     `json:"type,required"`
-	// Tool invocation directly from the model.
+	ID    string `json:"id" api:"required"`
+	Input any    `json:"input" api:"required"`
+	// Any of "advisor", "web_search", "web_fetch", "code_execution",
+	// "bash_code_execution", "text_editor_code_execution", "tool_search_tool_regex",
+	// "tool_search_tool_bm25".
+	Name   BetaServerToolUseBlockName        `json:"name" api:"required"`
+	Type   constant.ServerToolUse            `json:"type" default:"server_tool_use"`
 	Caller BetaServerToolUseBlockCallerUnion `json:"caller"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
@@ -6225,6 +17234,7 @@ func (r *BetaServerToolUseBlock) UnmarshalJSON(data []byte) error {
 type BetaServerToolUseBlockName string
 
 const (
+	BetaServerToolUseBlockNameAdvisor                 BetaServerToolUseBlockName = "advisor"
 	BetaServerToolUseBlockNameWebSearch               BetaServerToolUseBlockName = "web_search"
 	BetaServerToolUseBlockNameWebFetch                BetaServerToolUseBlockName = "web_fetch"
 	BetaServerToolUseBlockNameCodeExecution           BetaServerToolUseBlockName = "code_execution"
@@ -6308,17 +17318,17 @@ func (r *BetaServerToolUseBlockCallerUnion) UnmarshalJSON(data []byte) error {
 
 // The properties ID, Input, Name, Type are required.
 type BetaServerToolUseBlockParam struct {
-	ID    string `json:"id,required"`
-	Input any    `json:"input,omitzero,required"`
-	// Any of "web_search", "web_fetch", "code_execution", "bash_code_execution",
-	// "text_editor_code_execution", "tool_search_tool_regex", "tool_search_tool_bm25".
-	Name BetaServerToolUseBlockParamName `json:"name,omitzero,required"`
+	ID    string `json:"id" api:"required"`
+	Input any    `json:"input,omitzero" api:"required"`
+	// Any of "advisor", "web_search", "web_fetch", "code_execution",
+	// "bash_code_execution", "text_editor_code_execution", "tool_search_tool_regex",
+	// "tool_search_tool_bm25".
+	Name BetaServerToolUseBlockParamName `json:"name,omitzero" api:"required"`
 	// Create a cache control breakpoint at this content block.
-	CacheControl BetaCacheControlEphemeralParam `json:"cache_control,omitzero"`
-	// Tool invocation directly from the model.
-	Caller BetaServerToolUseBlockParamCallerUnion `json:"caller,omitzero"`
+	CacheControl BetaCacheControlEphemeralParam         `json:"cache_control,omitzero"`
+	Caller       BetaServerToolUseBlockParamCallerUnion `json:"caller,omitzero"`
 	// This field can be elided, and will marshal its zero value as "server_tool_use".
-	Type constant.ServerToolUse `json:"type,required"`
+	Type constant.ServerToolUse `json:"type" default:"server_tool_use"`
 	paramObj
 }
 
@@ -6333,6 +17343,7 @@ func (r *BetaServerToolUseBlockParam) UnmarshalJSON(data []byte) error {
 type BetaServerToolUseBlockParamName string
 
 const (
+	BetaServerToolUseBlockParamNameAdvisor                 BetaServerToolUseBlockParamName = "advisor"
 	BetaServerToolUseBlockParamNameWebSearch               BetaServerToolUseBlockParamName = "web_search"
 	BetaServerToolUseBlockParamNameWebFetch                BetaServerToolUseBlockParamName = "web_fetch"
 	BetaServerToolUseBlockParamNameCodeExecution           BetaServerToolUseBlockParamName = "code_execution"
@@ -6373,11 +17384,11 @@ func (u *BetaServerToolUseBlockParamCallerUnion) asAny() any {
 // Returns a pointer to the underlying variant's property, if present.
 func (u BetaServerToolUseBlockParamCallerUnion) GetType() *string {
 	if vt := u.OfDirect; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfCodeExecution20250825; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfCodeExecution20260120; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	}
 	return nil
 }
@@ -6402,8 +17413,11 @@ func init() {
 }
 
 type BetaSignatureDelta struct {
-	Signature string                  `json:"signature,required"`
-	Type      constant.SignatureDelta `json:"type,required"`
+	// The `signature` for this thinking block: an opaque value used to verify that the
+	// block was generated by Claude when it is passed back to the API. Delivered in a
+	// `signature_delta` event just before the block's `content_block_stop` event.
+	Signature string                  `json:"signature" api:"required"`
+	Type      constant.SignatureDelta `json:"type" default:"signature_delta"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		Signature   respjson.Field
@@ -6419,50 +17433,16 @@ func (r *BetaSignatureDelta) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
-// A skill that was loaded in a container (response model).
-type BetaSkill struct {
-	// Skill ID
-	SkillID string `json:"skill_id,required"`
-	// Type of skill - either 'anthropic' (built-in) or 'custom' (user-defined)
-	//
-	// Any of "anthropic", "custom".
-	Type BetaSkillType `json:"type,required"`
-	// Skill version or 'latest' for most recent version
-	Version string `json:"version,required"`
-	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
-	JSON struct {
-		SkillID     respjson.Field
-		Type        respjson.Field
-		Version     respjson.Field
-		ExtraFields map[string]respjson.Field
-		raw         string
-	} `json:"-"`
-}
-
-// Returns the unmodified JSON received from the API
-func (r BetaSkill) RawJSON() string { return r.JSON.raw }
-func (r *BetaSkill) UnmarshalJSON(data []byte) error {
-	return apijson.UnmarshalRoot(data, r)
-}
-
-// Type of skill - either 'anthropic' (built-in) or 'custom' (user-defined)
-type BetaSkillType string
-
-const (
-	BetaSkillTypeAnthropic BetaSkillType = "anthropic"
-	BetaSkillTypeCustom    BetaSkillType = "custom"
-)
-
 // Specification for a skill to be loaded in a container (request model).
 //
 // The properties SkillID, Type are required.
 type BetaSkillParams struct {
 	// Skill ID
-	SkillID string `json:"skill_id,required"`
+	SkillID string `json:"skill_id" api:"required"`
 	// Type of skill - either 'anthropic' (built-in) or 'custom' (user-defined)
 	//
 	// Any of "anthropic", "custom".
-	Type BetaSkillParamsType `json:"type,omitzero,required"`
+	Type BetaSkillParamsType `json:"type,omitzero" api:"required"`
 	// Skill version or 'latest' for most recent version
 	Version param.Opt[string] `json:"version,omitzero"`
 	paramObj
@@ -6497,15 +17477,80 @@ const (
 	BetaStopReasonModelContextWindowExceeded BetaStopReason = "model_context_window_exceeded"
 )
 
+// Compact the whole conversation and return a signed `compaction` block, alone,
+// that a later request sends back first in `messages`, in place of the messages it
+// summarizes. There is no trigger and no pause flag: sending the parameter
+// compacts, and nothing is sampled after the block.
+//
+// The summarization prompt is the server's own unless `instructions` are given,
+// which then replace it for this request; a value that is empty or only whitespace
+// counts as absent.
+//
+// The property Type is required.
+type BetaSummarizeCompactionParam struct {
+	// Replaces the server's default summarization prompt for this request. An empty or
+	// whitespace-only value counts as absent.
+	Instructions param.Opt[string] `json:"instructions,omitzero"`
+	// This field can be elided, and will marshal its zero value as "summarize".
+	Type constant.Summarize `json:"type" default:"summarize"`
+	paramObj
+}
+
+func (r BetaSummarizeCompactionParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaSummarizeCompactionParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaSummarizeCompactionParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Per-message output configuration on a role:"system" input message.
+//
+// Fields here apply per-turn; `format` remains top-level only. An empty `{}` is
+// accepted on a message that carries content; a message with neither content nor
+// output_config fields is rejected.
+type BetaSystemMessageOutputConfigParam struct {
+	// How much effort the model should put into its response. Higher effort levels may
+	// result in more thorough analysis but take longer.
+	//
+	// Valid values are `low`, `medium`, `high`, `xhigh`, or `max`.
+	//
+	// Any of "low", "medium", "high", "xhigh", "max".
+	Effort BetaSystemMessageOutputConfigEffort `json:"effort,omitzero"`
+	paramObj
+}
+
+func (r BetaSystemMessageOutputConfigParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaSystemMessageOutputConfigParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaSystemMessageOutputConfigParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// How much effort the model should put into its response. Higher effort levels may
+// result in more thorough analysis but take longer.
+//
+// Valid values are `low`, `medium`, `high`, `xhigh`, or `max`.
+type BetaSystemMessageOutputConfigEffort string
+
+const (
+	BetaSystemMessageOutputConfigEffortLow    BetaSystemMessageOutputConfigEffort = "low"
+	BetaSystemMessageOutputConfigEffortMedium BetaSystemMessageOutputConfigEffort = "medium"
+	BetaSystemMessageOutputConfigEffortHigh   BetaSystemMessageOutputConfigEffort = "high"
+	BetaSystemMessageOutputConfigEffortXhigh  BetaSystemMessageOutputConfigEffort = "xhigh"
+	BetaSystemMessageOutputConfigEffortMax    BetaSystemMessageOutputConfigEffort = "max"
+)
+
 type BetaTextBlock struct {
 	// Citations supporting the text block.
 	//
 	// The type of citation returned will depend on the type of document being cited.
 	// Citing a PDF results in `page_location`, plain text results in `char_location`,
 	// and content document results in `content_block_location`.
-	Citations []BetaTextCitationUnion `json:"citations,required"`
-	Text      string                  `json:"text,required"`
-	Type      constant.Text           `json:"type,required"`
+	Citations []BetaTextCitationUnion `json:"citations" api:"required"`
+	Text      string                  `json:"text" api:"required"`
+	Type      constant.Text           `json:"type" default:"text"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		Citations   respjson.Field
@@ -6524,12 +17569,12 @@ func (r *BetaTextBlock) UnmarshalJSON(data []byte) error {
 
 // The properties Text, Type are required.
 type BetaTextBlockParam struct {
-	Text      string                       `json:"text,required"`
+	Text      string                       `json:"text" api:"required"`
 	Citations []BetaTextCitationParamUnion `json:"citations,omitzero"`
 	// Create a cache control breakpoint at this content block.
 	CacheControl BetaCacheControlEphemeralParam `json:"cache_control,omitzero"`
 	// This field can be elided, and will marshal its zero value as "text".
-	Type constant.Text `json:"type,required"`
+	Type constant.Text `json:"type" default:"text"`
 	paramObj
 }
 
@@ -6814,15 +17859,15 @@ func (u BetaTextCitationParamUnion) GetDocumentTitle() *string {
 // Returns a pointer to the underlying variant's property, if present.
 func (u BetaTextCitationParamUnion) GetType() *string {
 	if vt := u.OfCharLocation; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfPageLocation; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfContentBlockLocation; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfWebSearchResultLocation; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfSearchResultLocation; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	}
 	return nil
 }
@@ -6857,9 +17902,20 @@ func (u BetaTextCitationParamUnion) GetTitle() *string {
 	return nil
 }
 
+func init() {
+	apijson.RegisterUnion[BetaTextCitationParamUnion](
+		"type",
+		apijson.Discriminator[BetaCitationCharLocationParam]("char_location"),
+		apijson.Discriminator[BetaCitationPageLocationParam]("page_location"),
+		apijson.Discriminator[BetaCitationContentBlockLocationParam]("content_block_location"),
+		apijson.Discriminator[BetaCitationWebSearchResultLocationParam]("web_search_result_location"),
+		apijson.Discriminator[BetaCitationSearchResultLocationParam]("search_result_location"),
+	)
+}
+
 type BetaTextDelta struct {
-	Text string             `json:"text,required"`
-	Type constant.TextDelta `json:"type,required"`
+	Text string             `json:"text" api:"required"`
+	Type constant.TextDelta `json:"type" default:"text_delta"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		Text        respjson.Field
@@ -6876,8 +17932,8 @@ func (r *BetaTextDelta) UnmarshalJSON(data []byte) error {
 }
 
 type BetaTextEditorCodeExecutionCreateResultBlock struct {
-	IsFileUpdate bool                                         `json:"is_file_update,required"`
-	Type         constant.TextEditorCodeExecutionCreateResult `json:"type,required"`
+	IsFileUpdate bool                                         `json:"is_file_update" api:"required"`
+	Type         constant.TextEditorCodeExecutionCreateResult `json:"type" default:"text_editor_code_execution_create_result"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		IsFileUpdate respjson.Field
@@ -6895,10 +17951,10 @@ func (r *BetaTextEditorCodeExecutionCreateResultBlock) UnmarshalJSON(data []byte
 
 // The properties IsFileUpdate, Type are required.
 type BetaTextEditorCodeExecutionCreateResultBlockParam struct {
-	IsFileUpdate bool `json:"is_file_update,required"`
+	IsFileUpdate bool `json:"is_file_update" api:"required"`
 	// This field can be elided, and will marshal its zero value as
 	// "text_editor_code_execution_create_result".
-	Type constant.TextEditorCodeExecutionCreateResult `json:"type,required"`
+	Type constant.TextEditorCodeExecutionCreateResult `json:"type" default:"text_editor_code_execution_create_result"`
 	paramObj
 }
 
@@ -6911,12 +17967,12 @@ func (r *BetaTextEditorCodeExecutionCreateResultBlockParam) UnmarshalJSON(data [
 }
 
 type BetaTextEditorCodeExecutionStrReplaceResultBlock struct {
-	Lines    []string                                         `json:"lines,required"`
-	NewLines int64                                            `json:"new_lines,required"`
-	NewStart int64                                            `json:"new_start,required"`
-	OldLines int64                                            `json:"old_lines,required"`
-	OldStart int64                                            `json:"old_start,required"`
-	Type     constant.TextEditorCodeExecutionStrReplaceResult `json:"type,required"`
+	Lines    []string                                         `json:"lines" api:"required"`
+	NewLines int64                                            `json:"new_lines" api:"required"`
+	NewStart int64                                            `json:"new_start" api:"required"`
+	OldLines int64                                            `json:"old_lines" api:"required"`
+	OldStart int64                                            `json:"old_start" api:"required"`
+	Type     constant.TextEditorCodeExecutionStrReplaceResult `json:"type" default:"text_editor_code_execution_str_replace_result"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		Lines       respjson.Field
@@ -6945,7 +18001,7 @@ type BetaTextEditorCodeExecutionStrReplaceResultBlockParam struct {
 	Lines    []string         `json:"lines,omitzero"`
 	// This field can be elided, and will marshal its zero value as
 	// "text_editor_code_execution_str_replace_result".
-	Type constant.TextEditorCodeExecutionStrReplaceResult `json:"type,required"`
+	Type constant.TextEditorCodeExecutionStrReplaceResult `json:"type" default:"text_editor_code_execution_str_replace_result"`
 	paramObj
 }
 
@@ -6958,9 +18014,9 @@ func (r *BetaTextEditorCodeExecutionStrReplaceResultBlockParam) UnmarshalJSON(da
 }
 
 type BetaTextEditorCodeExecutionToolResultBlock struct {
-	Content   BetaTextEditorCodeExecutionToolResultBlockContentUnion `json:"content,required"`
-	ToolUseID string                                                 `json:"tool_use_id,required"`
-	Type      constant.TextEditorCodeExecutionToolResult             `json:"type,required"`
+	Content   BetaTextEditorCodeExecutionToolResultBlockContentUnion `json:"content" api:"required"`
+	ToolUseID string                                                 `json:"tool_use_id" api:"required"`
+	Type      constant.TextEditorCodeExecutionToolResult             `json:"type" default:"text_editor_code_execution_tool_result"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		Content     respjson.Field
@@ -7060,13 +18116,13 @@ func (r *BetaTextEditorCodeExecutionToolResultBlockContentUnion) UnmarshalJSON(d
 
 // The properties Content, ToolUseID, Type are required.
 type BetaTextEditorCodeExecutionToolResultBlockParam struct {
-	Content   BetaTextEditorCodeExecutionToolResultBlockParamContentUnion `json:"content,omitzero,required"`
-	ToolUseID string                                                      `json:"tool_use_id,required"`
+	Content   BetaTextEditorCodeExecutionToolResultBlockParamContentUnion `json:"content,omitzero" api:"required"`
+	ToolUseID string                                                      `json:"tool_use_id" api:"required"`
 	// Create a cache control breakpoint at this content block.
 	CacheControl BetaCacheControlEphemeralParam `json:"cache_control,omitzero"`
 	// This field can be elided, and will marshal its zero value as
 	// "text_editor_code_execution_tool_result".
-	Type constant.TextEditorCodeExecutionToolResult `json:"type,required"`
+	Type constant.TextEditorCodeExecutionToolResult `json:"type" default:"text_editor_code_execution_tool_result"`
 	paramObj
 }
 
@@ -7216,13 +18272,13 @@ func (u BetaTextEditorCodeExecutionToolResultBlockParamContentUnion) GetOldStart
 // Returns a pointer to the underlying variant's property, if present.
 func (u BetaTextEditorCodeExecutionToolResultBlockParamContentUnion) GetType() *string {
 	if vt := u.OfRequestTextEditorCodeExecutionToolResultError; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfRequestTextEditorCodeExecutionViewResultBlock; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfRequestTextEditorCodeExecutionCreateResultBlock; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfRequestTextEditorCodeExecutionStrReplaceResultBlock; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	}
 	return nil
 }
@@ -7230,9 +18286,9 @@ func (u BetaTextEditorCodeExecutionToolResultBlockParamContentUnion) GetType() *
 type BetaTextEditorCodeExecutionToolResultError struct {
 	// Any of "invalid_tool_input", "unavailable", "too_many_requests",
 	// "execution_time_exceeded", "file_not_found".
-	ErrorCode    BetaTextEditorCodeExecutionToolResultErrorErrorCode `json:"error_code,required"`
-	ErrorMessage string                                              `json:"error_message,required"`
-	Type         constant.TextEditorCodeExecutionToolResultError     `json:"type,required"`
+	ErrorCode    BetaTextEditorCodeExecutionToolResultErrorErrorCode `json:"error_code" api:"required"`
+	ErrorMessage string                                              `json:"error_message" api:"required"`
+	Type         constant.TextEditorCodeExecutionToolResultError     `json:"type" default:"text_editor_code_execution_tool_result_error"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		ErrorCode    respjson.Field
@@ -7263,11 +18319,11 @@ const (
 type BetaTextEditorCodeExecutionToolResultErrorParam struct {
 	// Any of "invalid_tool_input", "unavailable", "too_many_requests",
 	// "execution_time_exceeded", "file_not_found".
-	ErrorCode    BetaTextEditorCodeExecutionToolResultErrorParamErrorCode `json:"error_code,omitzero,required"`
+	ErrorCode    BetaTextEditorCodeExecutionToolResultErrorParamErrorCode `json:"error_code,omitzero" api:"required"`
 	ErrorMessage param.Opt[string]                                        `json:"error_message,omitzero"`
 	// This field can be elided, and will marshal its zero value as
 	// "text_editor_code_execution_tool_result_error".
-	Type constant.TextEditorCodeExecutionToolResultError `json:"type,required"`
+	Type constant.TextEditorCodeExecutionToolResultError `json:"type" default:"text_editor_code_execution_tool_result_error"`
 	paramObj
 }
 
@@ -7290,13 +18346,13 @@ const (
 )
 
 type BetaTextEditorCodeExecutionViewResultBlock struct {
-	Content string `json:"content,required"`
+	Content string `json:"content" api:"required"`
 	// Any of "text", "image", "pdf".
-	FileType   BetaTextEditorCodeExecutionViewResultBlockFileType `json:"file_type,required"`
-	NumLines   int64                                              `json:"num_lines,required"`
-	StartLine  int64                                              `json:"start_line,required"`
-	TotalLines int64                                              `json:"total_lines,required"`
-	Type       constant.TextEditorCodeExecutionViewResult         `json:"type,required"`
+	FileType   BetaTextEditorCodeExecutionViewResultBlockFileType `json:"file_type" api:"required"`
+	NumLines   int64                                              `json:"num_lines" api:"required"`
+	StartLine  int64                                              `json:"start_line" api:"required"`
+	TotalLines int64                                              `json:"total_lines" api:"required"`
+	Type       constant.TextEditorCodeExecutionViewResult         `json:"type" default:"text_editor_code_execution_view_result"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		Content     respjson.Field
@@ -7326,15 +18382,15 @@ const (
 
 // The properties Content, FileType, Type are required.
 type BetaTextEditorCodeExecutionViewResultBlockParam struct {
-	Content string `json:"content,required"`
+	Content string `json:"content" api:"required"`
 	// Any of "text", "image", "pdf".
-	FileType   BetaTextEditorCodeExecutionViewResultBlockParamFileType `json:"file_type,omitzero,required"`
+	FileType   BetaTextEditorCodeExecutionViewResultBlockParamFileType `json:"file_type,omitzero" api:"required"`
 	NumLines   param.Opt[int64]                                        `json:"num_lines,omitzero"`
 	StartLine  param.Opt[int64]                                        `json:"start_line,omitzero"`
 	TotalLines param.Opt[int64]                                        `json:"total_lines,omitzero"`
 	// This field can be elided, and will marshal its zero value as
 	// "text_editor_code_execution_view_result".
-	Type constant.TextEditorCodeExecutionViewResult `json:"type,required"`
+	Type constant.TextEditorCodeExecutionViewResult `json:"type" default:"text_editor_code_execution_view_result"`
 	paramObj
 }
 
@@ -7355,9 +18411,20 @@ const (
 )
 
 type BetaThinkingBlock struct {
-	Signature string            `json:"signature,required"`
-	Thinking  string            `json:"thinking,required"`
-	Type      constant.Thinking `json:"type,required"`
+	// A value used to verify that this thinking block was generated by Claude when it
+	// is passed back to the API.
+	//
+	// This is an opaque field and should not be interpreted or parsed. When passing
+	// thinking blocks back to the API (required when using tools with extended
+	// thinking), pass them back exactly as received, with this field intact.
+	//
+	// See
+	// [extended thinking](https://platform.claude.com/docs/en/build-with-claude/extended-thinking)
+	// for details.
+	Signature string `json:"signature" api:"required"`
+	// The text of Claude's thinking process for this block.
+	Thinking string            `json:"thinking" api:"required"`
+	Type     constant.Thinking `json:"type" default:"thinking"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		Signature   respjson.Field
@@ -7374,12 +18441,41 @@ func (r *BetaThinkingBlock) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
+// Controls for block binding: what happens when a thinking block this request
+// sends back fails the conversation check. Every field is optional; an empty
+// object means every default.
+type BetaThinkingBlockBindingParam struct {
+	// "error" (default) | "drop_block". What happens when a thinking block in
+	// `messages` fails the conversation check (it was created in a different
+	// conversation, or the messages before it have changed since). "error" fails the
+	// request with a 400 error. "drop_block" removes the failing blocks and the
+	// request proceeds; each removal is reported in `input_transformations`.
+	//
+	// Any of "error", "drop_block".
+	PrefixMismatchBehavior BetaThinkingPrefixMismatchBehavior `json:"prefix_mismatch_behavior,omitzero"`
+	paramObj
+}
+
+func (r BetaThinkingBlockBindingParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaThinkingBlockBindingParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaThinkingBlockBindingParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
 // The properties Signature, Thinking, Type are required.
 type BetaThinkingBlockParam struct {
-	Signature string `json:"signature,required"`
-	Thinking  string `json:"thinking,required"`
+	// The `signature` value of this thinking block, exactly as returned by the API in
+	// a previous response. Used to verify that the block was generated by Claude.
+	//
+	// Thinking blocks must be passed back unmodified and in their original order; a
+	// modified block results in a 400 `invalid_request_error`.
+	Signature string `json:"signature" api:"required"`
+	// The `thinking` text of this block as returned by the API.
+	Thinking string `json:"thinking" api:"required"`
 	// This field can be elided, and will marshal its zero value as "thinking".
-	Type constant.Thinking `json:"type,required"`
+	Type constant.Thinking `json:"type" default:"thinking"`
 	paramObj
 }
 
@@ -7391,16 +18487,22 @@ func (r *BetaThinkingBlockParam) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
-func NewBetaThinkingConfigAdaptiveParam() BetaThinkingConfigAdaptiveParam {
-	return BetaThinkingConfigAdaptiveParam{
-		Type: "adaptive",
-	}
-}
-
-// This struct has a constant value, construct it with
-// [NewBetaThinkingConfigAdaptiveParam].
+// The property Type is required.
 type BetaThinkingConfigAdaptiveParam struct {
-	Type constant.Adaptive `json:"type,required"`
+	// Controls how thinking content appears in the response. When set to `summarized`,
+	// thinking is returned normally. When set to `omitted`, thinking content is
+	// redacted but a signature is returned for multi-turn continuity. The default
+	// depends on the model; see
+	// [Controlling thinking display](https://platform.claude.com/docs/en/build-with-claude/thinking#controlling-thinking-display).
+	//
+	// Any of "summarized", "omitted", "updates".
+	Display BetaThinkingConfigAdaptiveDisplay `json:"display,omitzero"`
+	// Controls for block binding: what happens when a thinking block this request
+	// sends back fails the conversation check. `null`, absent or an empty object means
+	// every default.
+	BlockBinding BetaThinkingBlockBindingParam `json:"block_binding,omitzero"`
+	// This field can be elided, and will marshal its zero value as "adaptive".
+	Type constant.Adaptive `json:"type" default:"adaptive"`
 	paramObj
 }
 
@@ -7409,6 +18511,40 @@ func (r BetaThinkingConfigAdaptiveParam) MarshalJSON() (data []byte, err error) 
 	return param.MarshalObject(r, (*shadow)(&r))
 }
 func (r *BetaThinkingConfigAdaptiveParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Controls how thinking content appears in the response. When set to `summarized`,
+// thinking is returned normally. When set to `omitted`, thinking content is
+// redacted but a signature is returned for multi-turn continuity. The default
+// depends on the model; see
+// [Controlling thinking display](https://platform.claude.com/docs/en/build-with-claude/thinking#controlling-thinking-display).
+type BetaThinkingConfigAdaptiveDisplay string
+
+const (
+	BetaThinkingConfigAdaptiveDisplaySummarized BetaThinkingConfigAdaptiveDisplay = "summarized"
+	BetaThinkingConfigAdaptiveDisplayOmitted    BetaThinkingConfigAdaptiveDisplay = "omitted"
+	BetaThinkingConfigAdaptiveDisplayUpdates    BetaThinkingConfigAdaptiveDisplay = "updates"
+)
+
+func NewBetaThinkingConfigBetweenToolsParam() BetaThinkingConfigBetweenToolsParam {
+	return BetaThinkingConfigBetweenToolsParam{
+		Type: "between_tools",
+	}
+}
+
+// This struct has a constant value, construct it with
+// [NewBetaThinkingConfigBetweenToolsParam].
+type BetaThinkingConfigBetweenToolsParam struct {
+	Type constant.BetweenTools `json:"type" default:"between_tools"`
+	paramObj
+}
+
+func (r BetaThinkingConfigBetweenToolsParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaThinkingConfigBetweenToolsParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaThinkingConfigBetweenToolsParam) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
@@ -7421,7 +18557,7 @@ func NewBetaThinkingConfigDisabledParam() BetaThinkingConfigDisabledParam {
 // This struct has a constant value, construct it with
 // [NewBetaThinkingConfigDisabledParam].
 type BetaThinkingConfigDisabledParam struct {
-	Type constant.Disabled `json:"type,required"`
+	Type constant.Disabled `json:"type" default:"disabled"`
 	paramObj
 }
 
@@ -7442,11 +18578,23 @@ type BetaThinkingConfigEnabledParam struct {
 	// Must be ≥1024 and less than `max_tokens`.
 	//
 	// See
-	// [extended thinking](https://docs.claude.com/en/docs/build-with-claude/extended-thinking)
+	// [extended thinking](https://platform.claude.com/docs/en/build-with-claude/extended-thinking)
 	// for details.
-	BudgetTokens int64 `json:"budget_tokens,required"`
+	BudgetTokens int64 `json:"budget_tokens" api:"required"`
+	// Controls how thinking content appears in the response. When set to `summarized`,
+	// thinking is returned normally. When set to `omitted`, thinking content is
+	// redacted but a signature is returned for multi-turn continuity. The default
+	// depends on the model; see
+	// [Controlling thinking display](https://platform.claude.com/docs/en/build-with-claude/thinking#controlling-thinking-display).
+	//
+	// Any of "summarized", "omitted", "updates".
+	Display BetaThinkingConfigEnabledDisplay `json:"display,omitzero"`
+	// Controls for block binding: what happens when a thinking block this request
+	// sends back fails the conversation check. `null`, absent or an empty object means
+	// every default.
+	BlockBinding BetaThinkingBlockBindingParam `json:"block_binding,omitzero"`
 	// This field can be elided, and will marshal its zero value as "enabled".
-	Type constant.Enabled `json:"type,required"`
+	Type constant.Enabled `json:"type" default:"enabled"`
 	paramObj
 }
 
@@ -7458,6 +18606,19 @@ func (r *BetaThinkingConfigEnabledParam) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
+// Controls how thinking content appears in the response. When set to `summarized`,
+// thinking is returned normally. When set to `omitted`, thinking content is
+// redacted but a signature is returned for multi-turn continuity. The default
+// depends on the model; see
+// [Controlling thinking display](https://platform.claude.com/docs/en/build-with-claude/thinking#controlling-thinking-display).
+type BetaThinkingConfigEnabledDisplay string
+
+const (
+	BetaThinkingConfigEnabledDisplaySummarized BetaThinkingConfigEnabledDisplay = "summarized"
+	BetaThinkingConfigEnabledDisplayOmitted    BetaThinkingConfigEnabledDisplay = "omitted"
+	BetaThinkingConfigEnabledDisplayUpdates    BetaThinkingConfigEnabledDisplay = "updates"
+)
+
 func BetaThinkingConfigParamOfEnabled(budgetTokens int64) BetaThinkingConfigParamUnion {
 	var enabled BetaThinkingConfigEnabledParam
 	enabled.BudgetTokens = budgetTokens
@@ -7468,14 +18629,15 @@ func BetaThinkingConfigParamOfEnabled(budgetTokens int64) BetaThinkingConfigPara
 //
 // Use [param.IsOmitted] to confirm if a field is set.
 type BetaThinkingConfigParamUnion struct {
-	OfEnabled  *BetaThinkingConfigEnabledParam  `json:",omitzero,inline"`
-	OfDisabled *BetaThinkingConfigDisabledParam `json:",omitzero,inline"`
-	OfAdaptive *BetaThinkingConfigAdaptiveParam `json:",omitzero,inline"`
+	OfEnabled      *BetaThinkingConfigEnabledParam      `json:",omitzero,inline"`
+	OfDisabled     *BetaThinkingConfigDisabledParam     `json:",omitzero,inline"`
+	OfBetweenTools *BetaThinkingConfigBetweenToolsParam `json:",omitzero,inline"`
+	OfAdaptive     *BetaThinkingConfigAdaptiveParam     `json:",omitzero,inline"`
 	paramUnion
 }
 
 func (u BetaThinkingConfigParamUnion) MarshalJSON() ([]byte, error) {
-	return param.MarshalUnion(u, u.OfEnabled, u.OfDisabled, u.OfAdaptive)
+	return param.MarshalUnion(u, u.OfEnabled, u.OfDisabled, u.OfBetweenTools, u.OfAdaptive)
 }
 func (u *BetaThinkingConfigParamUnion) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, u)
@@ -7486,6 +18648,8 @@ func (u *BetaThinkingConfigParamUnion) asAny() any {
 		return u.OfEnabled
 	} else if !param.IsOmitted(u.OfDisabled) {
 		return u.OfDisabled
+	} else if !param.IsOmitted(u.OfBetweenTools) {
+		return u.OfBetweenTools
 	} else if !param.IsOmitted(u.OfAdaptive) {
 		return u.OfAdaptive
 	}
@@ -7503,25 +18667,69 @@ func (u BetaThinkingConfigParamUnion) GetBudgetTokens() *int64 {
 // Returns a pointer to the underlying variant's property, if present.
 func (u BetaThinkingConfigParamUnion) GetType() *string {
 	if vt := u.OfEnabled; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfDisabled; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
+	} else if vt := u.OfBetweenTools; vt != nil {
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfAdaptive; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	}
 	return nil
 }
 
+// Returns a pointer to the underlying variant's property, if present.
+func (u BetaThinkingConfigParamUnion) GetDisplay() *string {
+	if vt := u.OfEnabled; vt != nil {
+		return (*string)(&vt.Display)
+	} else if vt := u.OfAdaptive; vt != nil {
+		return (*string)(&vt.Display)
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's BlockBinding property, if present.
+func (u BetaThinkingConfigParamUnion) GetBlockBinding() *BetaThinkingBlockBindingParam {
+	if vt := u.OfEnabled; vt != nil {
+		return &vt.BlockBinding
+	} else if vt := u.OfAdaptive; vt != nil {
+		return &vt.BlockBinding
+	}
+	return nil
+}
+
+func init() {
+	apijson.RegisterUnion[BetaThinkingConfigParamUnion](
+		"type",
+		apijson.Discriminator[BetaThinkingConfigEnabledParam]("enabled"),
+		apijson.Discriminator[BetaThinkingConfigDisabledParam]("disabled"),
+		apijson.Discriminator[BetaThinkingConfigBetweenToolsParam]("between_tools"),
+		apijson.Discriminator[BetaThinkingConfigAdaptiveParam]("adaptive"),
+	)
+}
 
 type BetaThinkingDelta struct {
-	Thinking string                 `json:"thinking,required"`
-	Type     constant.ThinkingDelta `json:"type,required"`
+	// Per-frame increment of a coarse, running estimate of the tokens this thinking
+	// block has produced so far. Present whenever the
+	// `thinking-token-count-2026-05-13` beta is set; `null` unless `thinking.display`
+	// resolves to `"omitted"` and a count is due this frame. Sum the increments across
+	// `thinking_delta` frames on this block for a progress indicator. Each increment
+	// is a non-negative multiple of a fixed quantum and the cadence is rate-limited,
+	// so this is a deliberately lossy display hint, not a billable count;
+	// `usage.output_tokens` remains authoritative.
+	EstimatedTokens int64 `json:"estimated_tokens" api:"required"`
+	// The incremental `thinking` text for this content block. Concatenate the
+	// `thinking` values of successive `thinking_delta` events to assemble the block's
+	// full `thinking` value.
+	Thinking string                 `json:"thinking" api:"required"`
+	Type     constant.ThinkingDelta `json:"type" default:"thinking_delta"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
-		Thinking    respjson.Field
-		Type        respjson.Field
-		ExtraFields map[string]respjson.Field
-		raw         string
+		EstimatedTokens respjson.Field
+		Thinking        respjson.Field
+		Type            respjson.Field
+		ExtraFields     map[string]respjson.Field
+		raw             string
 	} `json:"-"`
 }
 
@@ -7531,11 +18739,139 @@ func (r *BetaThinkingDelta) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
+type BetaThinkingDroppedInputTransformation struct {
+	// Where the removed block was in your request, as `messages.{i}.content.{j}`: `i`
+	// indexes the `messages` array you sent and `j` that message's `content` array —
+	// the same form error messages use.
+	Path string `json:"path" api:"required"`
+	// Which binding check removed the block: `model_binding_mismatch` — it was created
+	// by a model whose reasoning the requested model may not read;
+	// `prefix_binding_mismatch` — the conversation before it differs from the
+	// conversation it was created in (the rest of that turn's consecutive thinking
+	// blocks are removed with it, each with this reason);
+	// `organization_binding_mismatch` — it was created under a different organization
+	// (an Anthropic organization, AWS account or Google Cloud project) and this
+	// organization is not one of its additional organizations;
+	// `end_user_binding_mismatch` — it was created for a different end user, or was
+	// removed by the consumer-organization binding. A block that would fail several
+	// checks reports one reason, in this order of precedence:
+	// `organization_binding_mismatch`, `end_user_binding_mismatch`,
+	// `model_binding_mismatch`, `prefix_binding_mismatch`.
+	//
+	// Any of "model_binding_mismatch", "prefix_binding_mismatch",
+	// "organization_binding_mismatch", "end_user_binding_mismatch".
+	Reason BetaThinkingDroppedInputTransformationReason `json:"reason" api:"required"`
+	// Always `thinking_dropped` for this entry type.
+	Type constant.ThinkingDropped `json:"type" default:"thinking_dropped"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Path        respjson.Field
+		Reason      respjson.Field
+		Type        respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaThinkingDroppedInputTransformation) RawJSON() string { return r.JSON.raw }
+func (r *BetaThinkingDroppedInputTransformation) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Which binding check removed the block: `model_binding_mismatch` — it was created
+// by a model whose reasoning the requested model may not read;
+// `prefix_binding_mismatch` — the conversation before it differs from the
+// conversation it was created in (the rest of that turn's consecutive thinking
+// blocks are removed with it, each with this reason);
+// `organization_binding_mismatch` — it was created under a different organization
+// (an Anthropic organization, AWS account or Google Cloud project) and this
+// organization is not one of its additional organizations;
+// `end_user_binding_mismatch` — it was created for a different end user, or was
+// removed by the consumer-organization binding. A block that would fail several
+// checks reports one reason, in this order of precedence:
+// `organization_binding_mismatch`, `end_user_binding_mismatch`,
+// `model_binding_mismatch`, `prefix_binding_mismatch`.
+type BetaThinkingDroppedInputTransformationReason string
+
+const (
+	BetaThinkingDroppedInputTransformationReasonModelBindingMismatch        BetaThinkingDroppedInputTransformationReason = "model_binding_mismatch"
+	BetaThinkingDroppedInputTransformationReasonPrefixBindingMismatch       BetaThinkingDroppedInputTransformationReason = "prefix_binding_mismatch"
+	BetaThinkingDroppedInputTransformationReasonOrganizationBindingMismatch BetaThinkingDroppedInputTransformationReason = "organization_binding_mismatch"
+	BetaThinkingDroppedInputTransformationReasonEndUserBindingMismatch      BetaThinkingDroppedInputTransformationReason = "end_user_binding_mismatch"
+)
+
+type BetaThinkingMismatchAllowedInputTransformation struct {
+	// Where the block is in your request, as `messages.{i}.content.{j}`: `i` indexes
+	// the `messages` array you sent and `j` that message's `content` array — the same
+	// form error messages use.
+	Path string `json:"path" api:"required"`
+	// Which binding check the block failed; the block was shown to the model all the
+	// same. Always `prefix_binding_mismatch` today — the conversation before the block
+	// differs from the conversation it was created in, or the block carries no record
+	// of one on a model that requires it. Were the check enforced for this request,
+	// the block would have been removed or the request rejected
+	// (`thinking.block_binding.prefix_mismatch_behavior`). A removal also takes the
+	// rest of that turn's consecutive thinking blocks, whereas here each block is
+	// checked on its own, so `thinking_mismatch_allowed` entries are a lower bound on
+	// what enforcement would remove.
+	//
+	// Any of "model_binding_mismatch", "prefix_binding_mismatch",
+	// "organization_binding_mismatch", "end_user_binding_mismatch".
+	Reason BetaThinkingMismatchAllowedInputTransformationReason `json:"reason" api:"required"`
+	// Always `thinking_mismatch_allowed` for this entry type.
+	Type constant.ThinkingMismatchAllowed `json:"type" default:"thinking_mismatch_allowed"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Path        respjson.Field
+		Reason      respjson.Field
+		Type        respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaThinkingMismatchAllowedInputTransformation) RawJSON() string { return r.JSON.raw }
+func (r *BetaThinkingMismatchAllowedInputTransformation) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Which binding check the block failed; the block was shown to the model all the
+// same. Always `prefix_binding_mismatch` today — the conversation before the block
+// differs from the conversation it was created in, or the block carries no record
+// of one on a model that requires it. Were the check enforced for this request,
+// the block would have been removed or the request rejected
+// (`thinking.block_binding.prefix_mismatch_behavior`). A removal also takes the
+// rest of that turn's consecutive thinking blocks, whereas here each block is
+// checked on its own, so `thinking_mismatch_allowed` entries are a lower bound on
+// what enforcement would remove.
+type BetaThinkingMismatchAllowedInputTransformationReason string
+
+const (
+	BetaThinkingMismatchAllowedInputTransformationReasonModelBindingMismatch        BetaThinkingMismatchAllowedInputTransformationReason = "model_binding_mismatch"
+	BetaThinkingMismatchAllowedInputTransformationReasonPrefixBindingMismatch       BetaThinkingMismatchAllowedInputTransformationReason = "prefix_binding_mismatch"
+	BetaThinkingMismatchAllowedInputTransformationReasonOrganizationBindingMismatch BetaThinkingMismatchAllowedInputTransformationReason = "organization_binding_mismatch"
+	BetaThinkingMismatchAllowedInputTransformationReasonEndUserBindingMismatch      BetaThinkingMismatchAllowedInputTransformationReason = "end_user_binding_mismatch"
+)
+
+// What happens when a thinking block in `messages` fails the conversation check:
+// it was created in a different conversation, or the messages before it have
+// changed since. `"error"` (the default) fails the request with a 400 error.
+// `"drop_block"` removes the failing blocks and the request proceeds; the model no
+// longer sees the dropped reasoning.
+type BetaThinkingPrefixMismatchBehavior string
+
+const (
+	BetaThinkingPrefixMismatchBehaviorError     BetaThinkingPrefixMismatchBehavior = "error"
+	BetaThinkingPrefixMismatchBehaviorDropBlock BetaThinkingPrefixMismatchBehavior = "drop_block"
+)
+
 // The properties Type, Value are required.
 type BetaThinkingTurnsParam struct {
-	Value int64 `json:"value,required"`
+	Value int64 `json:"value" api:"required"`
 	// This field can be elided, and will marshal its zero value as "thinking_turns".
-	Type constant.ThinkingTurns `json:"type,required"`
+	Type constant.ThinkingTurns `json:"type" default:"thinking_turns"`
 	paramObj
 }
 
@@ -7547,17 +18883,41 @@ func (r *BetaThinkingTurnsParam) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
+// User-configurable total token budget across contexts.
+//
+// The properties Total, Type are required.
+type BetaTokenTaskBudgetParam struct {
+	// Total token budget across all contexts in the session.
+	Total int64 `json:"total" api:"required"`
+	// Remaining tokens in the budget. Use this to track usage across contexts when
+	// implementing compaction client-side. Defaults to total if not provided.
+	Remaining param.Opt[int64] `json:"remaining,omitzero"`
+	// The budget type. Currently only 'tokens' is supported.
+	//
+	// This field can be elided, and will marshal its zero value as "tokens".
+	Type constant.Tokens `json:"type" default:"tokens"`
+	paramObj
+}
+
+func (r BetaTokenTaskBudgetParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaTokenTaskBudgetParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaTokenTaskBudgetParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
 // The properties InputSchema, Name are required.
 type BetaToolParam struct {
 	// [JSON schema](https://json-schema.org/draft/2020-12) for this tool's input.
 	//
 	// This defines the shape of the `input` that your tool accepts and that the model
 	// will produce.
-	InputSchema BetaToolInputSchemaParam `json:"input_schema,omitzero,required"`
+	InputSchema BetaToolInputSchemaParam `json:"input_schema,omitzero" api:"required"`
 	// Name of the tool.
 	//
 	// This is how the tool will be called by the model and in `tool_use` blocks.
-	Name string `json:"name,required"`
+	Name string `json:"name" api:"required"`
 	// Enable eager input streaming for this tool. When true, tool input parameters
 	// will be streamed incrementally as they are generated, and types will be inferred
 	// on-the-fly rather than buffering the full JSON output. When false, streaming is
@@ -7578,7 +18938,8 @@ type BetaToolParam struct {
 	Strict param.Opt[bool] `json:"strict,omitzero"`
 	// Any of "custom".
 	Type BetaToolType `json:"type,omitzero"`
-	// Any of "direct", "code_execution_20250825", "code_execution_20260120".
+	// Any of "direct", "code_execution_20250825", "code_execution_20260120",
+	// "code_execution_20260521".
 	AllowedCallers []string `json:"allowed_callers,omitzero"`
 	// Create a cache control breakpoint at this content block.
 	CacheControl  BetaCacheControlEphemeralParam `json:"cache_control,omitzero"`
@@ -7604,8 +18965,8 @@ type BetaToolInputSchemaParam struct {
 	Properties any      `json:"properties,omitzero"`
 	Required   []string `json:"required,omitzero"`
 	// This field can be elided, and will marshal its zero value as "object".
-	Type        constant.Object `json:"type,required"`
-	ExtraFields map[string]any  `json:"-"`
+	Type        constant.Object `json:"type" default:"object"`
+	ExtraFields map[string]any  `json:"-" api:"extrafields"`
 	paramObj
 }
 
@@ -7623,6 +18984,52 @@ const (
 	BetaToolTypeCustom BetaToolType = "custom"
 )
 
+type BetaToolBash20241022 struct {
+	// Name of the tool.
+	//
+	// This is how the tool will be called by the model and in `tool_use` blocks.
+	Name constant.Bash         `json:"name" default:"bash"`
+	Type constant.Bash20241022 `json:"type" default:"bash_20241022"`
+	// Any of "direct", "code_execution_20250825", "code_execution_20260120",
+	// "code_execution_20260521".
+	AllowedCallers []string `json:"allowed_callers"`
+	// Create a cache control breakpoint at this content block.
+	CacheControl BetaCacheControlEphemeral `json:"cache_control" api:"nullable"`
+	// If true, tool will not be included in initial system prompt. Only loaded when
+	// returned via tool_reference from tool search.
+	DeferLoading  bool             `json:"defer_loading"`
+	InputExamples []map[string]any `json:"input_examples"`
+	// When true, guarantees schema validation on tool names and inputs
+	Strict bool `json:"strict"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Name           respjson.Field
+		Type           respjson.Field
+		AllowedCallers respjson.Field
+		CacheControl   respjson.Field
+		DeferLoading   respjson.Field
+		InputExamples  respjson.Field
+		Strict         respjson.Field
+		ExtraFields    map[string]respjson.Field
+		raw            string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaToolBash20241022) RawJSON() string { return r.JSON.raw }
+func (r *BetaToolBash20241022) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaToolBash20241022 to a BetaToolBash20241022Param.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaToolBash20241022Param.Overrides()
+func (r BetaToolBash20241022) ToParam() BetaToolBash20241022Param {
+	return param.Override[BetaToolBash20241022Param](json.RawMessage(r.RawJSON()))
+}
+
 // The properties Name, Type are required.
 type BetaToolBash20241022Param struct {
 	// If true, tool will not be included in initial system prompt. Only loaded when
@@ -7630,7 +19037,8 @@ type BetaToolBash20241022Param struct {
 	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
 	// When true, guarantees schema validation on tool names and inputs
 	Strict param.Opt[bool] `json:"strict,omitzero"`
-	// Any of "direct", "code_execution_20250825", "code_execution_20260120".
+	// Any of "direct", "code_execution_20250825", "code_execution_20260120",
+	// "code_execution_20260521".
 	AllowedCallers []string `json:"allowed_callers,omitzero"`
 	// Create a cache control breakpoint at this content block.
 	CacheControl  BetaCacheControlEphemeralParam `json:"cache_control,omitzero"`
@@ -7640,9 +19048,9 @@ type BetaToolBash20241022Param struct {
 	// This is how the tool will be called by the model and in `tool_use` blocks.
 	//
 	// This field can be elided, and will marshal its zero value as "bash".
-	Name constant.Bash `json:"name,required"`
+	Name constant.Bash `json:"name" default:"bash"`
 	// This field can be elided, and will marshal its zero value as "bash_20241022".
-	Type constant.Bash20241022 `json:"type,required"`
+	Type constant.Bash20241022 `json:"type" default:"bash_20241022"`
 	paramObj
 }
 
@@ -7654,6 +19062,52 @@ func (r *BetaToolBash20241022Param) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
+type BetaToolBash20250124 struct {
+	// Name of the tool.
+	//
+	// This is how the tool will be called by the model and in `tool_use` blocks.
+	Name constant.Bash         `json:"name" default:"bash"`
+	Type constant.Bash20250124 `json:"type" default:"bash_20250124"`
+	// Any of "direct", "code_execution_20250825", "code_execution_20260120",
+	// "code_execution_20260521".
+	AllowedCallers []string `json:"allowed_callers"`
+	// Create a cache control breakpoint at this content block.
+	CacheControl BetaCacheControlEphemeral `json:"cache_control" api:"nullable"`
+	// If true, tool will not be included in initial system prompt. Only loaded when
+	// returned via tool_reference from tool search.
+	DeferLoading  bool             `json:"defer_loading"`
+	InputExamples []map[string]any `json:"input_examples"`
+	// When true, guarantees schema validation on tool names and inputs
+	Strict bool `json:"strict"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Name           respjson.Field
+		Type           respjson.Field
+		AllowedCallers respjson.Field
+		CacheControl   respjson.Field
+		DeferLoading   respjson.Field
+		InputExamples  respjson.Field
+		Strict         respjson.Field
+		ExtraFields    map[string]respjson.Field
+		raw            string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaToolBash20250124) RawJSON() string { return r.JSON.raw }
+func (r *BetaToolBash20250124) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaToolBash20250124 to a BetaToolBash20250124Param.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaToolBash20250124Param.Overrides()
+func (r BetaToolBash20250124) ToParam() BetaToolBash20250124Param {
+	return param.Override[BetaToolBash20250124Param](json.RawMessage(r.RawJSON()))
+}
+
 // The properties Name, Type are required.
 type BetaToolBash20250124Param struct {
 	// If true, tool will not be included in initial system prompt. Only loaded when
@@ -7661,7 +19115,8 @@ type BetaToolBash20250124Param struct {
 	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
 	// When true, guarantees schema validation on tool names and inputs
 	Strict param.Opt[bool] `json:"strict,omitzero"`
-	// Any of "direct", "code_execution_20250825", "code_execution_20260120".
+	// Any of "direct", "code_execution_20250825", "code_execution_20260120",
+	// "code_execution_20260521".
 	AllowedCallers []string `json:"allowed_callers,omitzero"`
 	// Create a cache control breakpoint at this content block.
 	CacheControl  BetaCacheControlEphemeralParam `json:"cache_control,omitzero"`
@@ -7671,9 +19126,9 @@ type BetaToolBash20250124Param struct {
 	// This is how the tool will be called by the model and in `tool_use` blocks.
 	//
 	// This field can be elided, and will marshal its zero value as "bash".
-	Name constant.Bash `json:"name,required"`
+	Name constant.Bash `json:"name" default:"bash"`
 	// This field can be elided, and will marshal its zero value as "bash_20250124".
-	Type constant.Bash20250124 `json:"type,required"`
+	Type constant.Bash20250124 `json:"type" default:"bash_20250124"`
 	paramObj
 }
 
@@ -7682,6 +19137,108 @@ func (r BetaToolBash20250124Param) MarshalJSON() (data []byte, err error) {
 	return param.MarshalObject(r, (*shadow)(&r))
 }
 func (r *BetaToolBash20250124Param) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Reference to a single MCP tool by its server and remote name; the same
+// `server_name`/`name` pair `mcp_tool_use` carries.
+//
+// The properties Name, ServerName, Type are required.
+type BetaToolChangeMCPToolReferenceParam struct {
+	Name       string `json:"name" api:"required"`
+	ServerName string `json:"server_name" api:"required"`
+	// This field can be elided, and will marshal its zero value as
+	// "mcp_tool_reference".
+	Type constant.MCPToolReference `json:"type" default:"mcp_tool_reference"`
+	paramObj
+}
+
+func (r BetaToolChangeMCPToolReferenceParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaToolChangeMCPToolReferenceParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaToolChangeMCPToolReferenceParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Reference to every tool in the named MCP server's toolset.
+//
+// The properties ServerName, Type are required.
+type BetaToolChangeMCPToolsetReferenceParam struct {
+	ServerName string `json:"server_name" api:"required"`
+	// This field can be elided, and will marshal its zero value as
+	// "mcp_toolset_reference".
+	Type constant.MCPToolsetReference `json:"type" default:"mcp_toolset_reference"`
+	paramObj
+}
+
+func (r BetaToolChangeMCPToolsetReferenceParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaToolChangeMCPToolsetReferenceParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaToolChangeMCPToolsetReferenceParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// A tool defined by value, as a `compaction` block's `tool_changes` entry reports
+// it: `definition` is the tool's definition as it was sent, in the form of a
+// `tools` entry, without `cache_control`. Send it back unchanged with the block.
+type BetaToolChangeToolDefinition struct {
+	Definition BetaResponseToolUnion   `json:"definition" api:"required"`
+	Type       constant.ToolDefinition `json:"type" default:"tool_definition"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Definition  respjson.Field
+		Type        respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaToolChangeToolDefinition) RawJSON() string { return r.JSON.raw }
+func (r *BetaToolChangeToolDefinition) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// A tool defined by value: `definition` is a `tools` entry (any kind `tools`
+// accepts, an MCP toolset included). An `mcp_toolset` given here also requires the
+// `mcp-client-2026-09-15` beta.
+//
+// The properties Definition, Type are required.
+type BetaToolChangeToolDefinitionParam struct {
+	Definition BetaToolUnionParam `json:"definition,omitzero" api:"required"`
+	// This field can be elided, and will marshal its zero value as "tool_definition".
+	Type constant.ToolDefinition `json:"type" default:"tool_definition"`
+	paramObj
+}
+
+func (r BetaToolChangeToolDefinitionParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaToolChangeToolDefinitionParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaToolChangeToolDefinitionParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Reference to a single tool, by the name the model uses to call it: a tool
+// declared in `tools` or defined by an earlier `tool_addition` block. Does not
+// accept the composed `{server}_{name}` form the server assigns to MCP-resolved
+// tools; use `mcp_tool_reference` or `mcp_toolset_reference` for those.
+//
+// The properties Name, Type are required.
+type BetaToolChangeToolReferenceParam struct {
+	Name string `json:"name" api:"required"`
+	// This field can be elided, and will marshal its zero value as "tool_reference".
+	Type constant.ToolReference `json:"type" default:"tool_reference"`
+	paramObj
+}
+
+func (r BetaToolChangeToolReferenceParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaToolChangeToolReferenceParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaToolChangeToolReferenceParam) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
@@ -7733,13 +19290,13 @@ func (u BetaToolChoiceUnionParam) GetName() *string {
 // Returns a pointer to the underlying variant's property, if present.
 func (u BetaToolChoiceUnionParam) GetType() *string {
 	if vt := u.OfAuto; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfAny; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfTool; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfNone; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	}
 	return nil
 }
@@ -7756,6 +19313,16 @@ func (u BetaToolChoiceUnionParam) GetDisableParallelToolUse() *bool {
 	return nil
 }
 
+func init() {
+	apijson.RegisterUnion[BetaToolChoiceUnionParam](
+		"type",
+		apijson.Discriminator[BetaToolChoiceAutoParam]("auto"),
+		apijson.Discriminator[BetaToolChoiceAnyParam]("any"),
+		apijson.Discriminator[BetaToolChoiceToolParam]("tool"),
+		apijson.Discriminator[BetaToolChoiceNoneParam]("none"),
+	)
+}
+
 // The model will use any available tools.
 //
 // The property Type is required.
@@ -7766,7 +19333,7 @@ type BetaToolChoiceAnyParam struct {
 	// use.
 	DisableParallelToolUse param.Opt[bool] `json:"disable_parallel_tool_use,omitzero"`
 	// This field can be elided, and will marshal its zero value as "any".
-	Type constant.Any `json:"type,required"`
+	Type constant.Any `json:"type" default:"any"`
 	paramObj
 }
 
@@ -7788,7 +19355,7 @@ type BetaToolChoiceAutoParam struct {
 	// use.
 	DisableParallelToolUse param.Opt[bool] `json:"disable_parallel_tool_use,omitzero"`
 	// This field can be elided, and will marshal its zero value as "auto".
-	Type constant.Auto `json:"type,required"`
+	Type constant.Auto `json:"type" default:"auto"`
 	paramObj
 }
 
@@ -7811,7 +19378,7 @@ func NewBetaToolChoiceNoneParam() BetaToolChoiceNoneParam {
 // This struct has a constant value, construct it with
 // [NewBetaToolChoiceNoneParam].
 type BetaToolChoiceNoneParam struct {
-	Type constant.None `json:"type,required"`
+	Type constant.None `json:"type" default:"none"`
 	paramObj
 }
 
@@ -7828,14 +19395,14 @@ func (r *BetaToolChoiceNoneParam) UnmarshalJSON(data []byte) error {
 // The properties Name, Type are required.
 type BetaToolChoiceToolParam struct {
 	// The name of the tool to use.
-	Name string `json:"name,required"`
+	Name string `json:"name" api:"required"`
 	// Whether to disable parallel tool use.
 	//
 	// Defaults to `false`. If set to `true`, the model will output exactly one tool
 	// use.
 	DisableParallelToolUse param.Opt[bool] `json:"disable_parallel_tool_use,omitzero"`
 	// This field can be elided, and will marshal its zero value as "tool".
-	Type constant.Tool `json:"type,required"`
+	Type constant.Tool `json:"type" default:"tool"`
 	paramObj
 }
 
@@ -7847,12 +19414,68 @@ func (r *BetaToolChoiceToolParam) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
+type BetaToolComputerUse20241022 struct {
+	// The height of the display in pixels.
+	DisplayHeightPx int64 `json:"display_height_px" api:"required"`
+	// The width of the display in pixels.
+	DisplayWidthPx int64 `json:"display_width_px" api:"required"`
+	// Name of the tool.
+	//
+	// This is how the tool will be called by the model and in `tool_use` blocks.
+	Name constant.Computer         `json:"name" default:"computer"`
+	Type constant.Computer20241022 `json:"type" default:"computer_20241022"`
+	// Any of "direct", "code_execution_20250825", "code_execution_20260120",
+	// "code_execution_20260521".
+	AllowedCallers []string `json:"allowed_callers"`
+	// Create a cache control breakpoint at this content block.
+	CacheControl BetaCacheControlEphemeral `json:"cache_control" api:"nullable"`
+	// If true, tool will not be included in initial system prompt. Only loaded when
+	// returned via tool_reference from tool search.
+	DeferLoading bool `json:"defer_loading"`
+	// The X11 display number (e.g. 0, 1) for the display.
+	DisplayNumber int64            `json:"display_number" api:"nullable"`
+	InputExamples []map[string]any `json:"input_examples"`
+	// When true, guarantees schema validation on tool names and inputs
+	Strict bool `json:"strict"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		DisplayHeightPx respjson.Field
+		DisplayWidthPx  respjson.Field
+		Name            respjson.Field
+		Type            respjson.Field
+		AllowedCallers  respjson.Field
+		CacheControl    respjson.Field
+		DeferLoading    respjson.Field
+		DisplayNumber   respjson.Field
+		InputExamples   respjson.Field
+		Strict          respjson.Field
+		ExtraFields     map[string]respjson.Field
+		raw             string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaToolComputerUse20241022) RawJSON() string { return r.JSON.raw }
+func (r *BetaToolComputerUse20241022) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaToolComputerUse20241022 to a
+// BetaToolComputerUse20241022Param.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaToolComputerUse20241022Param.Overrides()
+func (r BetaToolComputerUse20241022) ToParam() BetaToolComputerUse20241022Param {
+	return param.Override[BetaToolComputerUse20241022Param](json.RawMessage(r.RawJSON()))
+}
+
 // The properties DisplayHeightPx, DisplayWidthPx, Name, Type are required.
 type BetaToolComputerUse20241022Param struct {
 	// The height of the display in pixels.
-	DisplayHeightPx int64 `json:"display_height_px,required"`
+	DisplayHeightPx int64 `json:"display_height_px" api:"required"`
 	// The width of the display in pixels.
-	DisplayWidthPx int64 `json:"display_width_px,required"`
+	DisplayWidthPx int64 `json:"display_width_px" api:"required"`
 	// The X11 display number (e.g. 0, 1) for the display.
 	DisplayNumber param.Opt[int64] `json:"display_number,omitzero"`
 	// If true, tool will not be included in initial system prompt. Only loaded when
@@ -7860,7 +19483,8 @@ type BetaToolComputerUse20241022Param struct {
 	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
 	// When true, guarantees schema validation on tool names and inputs
 	Strict param.Opt[bool] `json:"strict,omitzero"`
-	// Any of "direct", "code_execution_20250825", "code_execution_20260120".
+	// Any of "direct", "code_execution_20250825", "code_execution_20260120",
+	// "code_execution_20260521".
 	AllowedCallers []string `json:"allowed_callers,omitzero"`
 	// Create a cache control breakpoint at this content block.
 	CacheControl  BetaCacheControlEphemeralParam `json:"cache_control,omitzero"`
@@ -7870,10 +19494,10 @@ type BetaToolComputerUse20241022Param struct {
 	// This is how the tool will be called by the model and in `tool_use` blocks.
 	//
 	// This field can be elided, and will marshal its zero value as "computer".
-	Name constant.Computer `json:"name,required"`
+	Name constant.Computer `json:"name" default:"computer"`
 	// This field can be elided, and will marshal its zero value as
 	// "computer_20241022".
-	Type constant.Computer20241022 `json:"type,required"`
+	Type constant.Computer20241022 `json:"type" default:"computer_20241022"`
 	paramObj
 }
 
@@ -7885,12 +19509,68 @@ func (r *BetaToolComputerUse20241022Param) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
+type BetaToolComputerUse20250124 struct {
+	// The height of the display in pixels.
+	DisplayHeightPx int64 `json:"display_height_px" api:"required"`
+	// The width of the display in pixels.
+	DisplayWidthPx int64 `json:"display_width_px" api:"required"`
+	// Name of the tool.
+	//
+	// This is how the tool will be called by the model and in `tool_use` blocks.
+	Name constant.Computer         `json:"name" default:"computer"`
+	Type constant.Computer20250124 `json:"type" default:"computer_20250124"`
+	// Any of "direct", "code_execution_20250825", "code_execution_20260120",
+	// "code_execution_20260521".
+	AllowedCallers []string `json:"allowed_callers"`
+	// Create a cache control breakpoint at this content block.
+	CacheControl BetaCacheControlEphemeral `json:"cache_control" api:"nullable"`
+	// If true, tool will not be included in initial system prompt. Only loaded when
+	// returned via tool_reference from tool search.
+	DeferLoading bool `json:"defer_loading"`
+	// The X11 display number (e.g. 0, 1) for the display.
+	DisplayNumber int64            `json:"display_number" api:"nullable"`
+	InputExamples []map[string]any `json:"input_examples"`
+	// When true, guarantees schema validation on tool names and inputs
+	Strict bool `json:"strict"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		DisplayHeightPx respjson.Field
+		DisplayWidthPx  respjson.Field
+		Name            respjson.Field
+		Type            respjson.Field
+		AllowedCallers  respjson.Field
+		CacheControl    respjson.Field
+		DeferLoading    respjson.Field
+		DisplayNumber   respjson.Field
+		InputExamples   respjson.Field
+		Strict          respjson.Field
+		ExtraFields     map[string]respjson.Field
+		raw             string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaToolComputerUse20250124) RawJSON() string { return r.JSON.raw }
+func (r *BetaToolComputerUse20250124) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaToolComputerUse20250124 to a
+// BetaToolComputerUse20250124Param.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaToolComputerUse20250124Param.Overrides()
+func (r BetaToolComputerUse20250124) ToParam() BetaToolComputerUse20250124Param {
+	return param.Override[BetaToolComputerUse20250124Param](json.RawMessage(r.RawJSON()))
+}
+
 // The properties DisplayHeightPx, DisplayWidthPx, Name, Type are required.
 type BetaToolComputerUse20250124Param struct {
 	// The height of the display in pixels.
-	DisplayHeightPx int64 `json:"display_height_px,required"`
+	DisplayHeightPx int64 `json:"display_height_px" api:"required"`
 	// The width of the display in pixels.
-	DisplayWidthPx int64 `json:"display_width_px,required"`
+	DisplayWidthPx int64 `json:"display_width_px" api:"required"`
 	// The X11 display number (e.g. 0, 1) for the display.
 	DisplayNumber param.Opt[int64] `json:"display_number,omitzero"`
 	// If true, tool will not be included in initial system prompt. Only loaded when
@@ -7898,7 +19578,8 @@ type BetaToolComputerUse20250124Param struct {
 	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
 	// When true, guarantees schema validation on tool names and inputs
 	Strict param.Opt[bool] `json:"strict,omitzero"`
-	// Any of "direct", "code_execution_20250825", "code_execution_20260120".
+	// Any of "direct", "code_execution_20250825", "code_execution_20260120",
+	// "code_execution_20260521".
 	AllowedCallers []string `json:"allowed_callers,omitzero"`
 	// Create a cache control breakpoint at this content block.
 	CacheControl  BetaCacheControlEphemeralParam `json:"cache_control,omitzero"`
@@ -7908,10 +19589,10 @@ type BetaToolComputerUse20250124Param struct {
 	// This is how the tool will be called by the model and in `tool_use` blocks.
 	//
 	// This field can be elided, and will marshal its zero value as "computer".
-	Name constant.Computer `json:"name,required"`
+	Name constant.Computer `json:"name" default:"computer"`
 	// This field can be elided, and will marshal its zero value as
 	// "computer_20250124".
-	Type constant.Computer20250124 `json:"type,required"`
+	Type constant.Computer20250124 `json:"type" default:"computer_20250124"`
 	paramObj
 }
 
@@ -7923,12 +19604,71 @@ func (r *BetaToolComputerUse20250124Param) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
+type BetaToolComputerUse20251124 struct {
+	// The height of the display in pixels.
+	DisplayHeightPx int64 `json:"display_height_px" api:"required"`
+	// The width of the display in pixels.
+	DisplayWidthPx int64 `json:"display_width_px" api:"required"`
+	// Name of the tool.
+	//
+	// This is how the tool will be called by the model and in `tool_use` blocks.
+	Name constant.Computer         `json:"name" default:"computer"`
+	Type constant.Computer20251124 `json:"type" default:"computer_20251124"`
+	// Any of "direct", "code_execution_20250825", "code_execution_20260120",
+	// "code_execution_20260521".
+	AllowedCallers []string `json:"allowed_callers"`
+	// Create a cache control breakpoint at this content block.
+	CacheControl BetaCacheControlEphemeral `json:"cache_control" api:"nullable"`
+	// If true, tool will not be included in initial system prompt. Only loaded when
+	// returned via tool_reference from tool search.
+	DeferLoading bool `json:"defer_loading"`
+	// The X11 display number (e.g. 0, 1) for the display.
+	DisplayNumber int64 `json:"display_number" api:"nullable"`
+	// Whether to enable an action to take a zoomed-in screenshot of the screen.
+	EnableZoom    bool             `json:"enable_zoom"`
+	InputExamples []map[string]any `json:"input_examples"`
+	// When true, guarantees schema validation on tool names and inputs
+	Strict bool `json:"strict"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		DisplayHeightPx respjson.Field
+		DisplayWidthPx  respjson.Field
+		Name            respjson.Field
+		Type            respjson.Field
+		AllowedCallers  respjson.Field
+		CacheControl    respjson.Field
+		DeferLoading    respjson.Field
+		DisplayNumber   respjson.Field
+		EnableZoom      respjson.Field
+		InputExamples   respjson.Field
+		Strict          respjson.Field
+		ExtraFields     map[string]respjson.Field
+		raw             string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaToolComputerUse20251124) RawJSON() string { return r.JSON.raw }
+func (r *BetaToolComputerUse20251124) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaToolComputerUse20251124 to a
+// BetaToolComputerUse20251124Param.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaToolComputerUse20251124Param.Overrides()
+func (r BetaToolComputerUse20251124) ToParam() BetaToolComputerUse20251124Param {
+	return param.Override[BetaToolComputerUse20251124Param](json.RawMessage(r.RawJSON()))
+}
+
 // The properties DisplayHeightPx, DisplayWidthPx, Name, Type are required.
 type BetaToolComputerUse20251124Param struct {
 	// The height of the display in pixels.
-	DisplayHeightPx int64 `json:"display_height_px,required"`
+	DisplayHeightPx int64 `json:"display_height_px" api:"required"`
 	// The width of the display in pixels.
-	DisplayWidthPx int64 `json:"display_width_px,required"`
+	DisplayWidthPx int64 `json:"display_width_px" api:"required"`
 	// The X11 display number (e.g. 0, 1) for the display.
 	DisplayNumber param.Opt[int64] `json:"display_number,omitzero"`
 	// If true, tool will not be included in initial system prompt. Only loaded when
@@ -7938,7 +19678,8 @@ type BetaToolComputerUse20251124Param struct {
 	EnableZoom param.Opt[bool] `json:"enable_zoom,omitzero"`
 	// When true, guarantees schema validation on tool names and inputs
 	Strict param.Opt[bool] `json:"strict,omitzero"`
-	// Any of "direct", "code_execution_20250825", "code_execution_20260120".
+	// Any of "direct", "code_execution_20250825", "code_execution_20260120",
+	// "code_execution_20260521".
 	AllowedCallers []string `json:"allowed_callers,omitzero"`
 	// Create a cache control breakpoint at this content block.
 	CacheControl  BetaCacheControlEphemeralParam `json:"cache_control,omitzero"`
@@ -7948,10 +19689,10 @@ type BetaToolComputerUse20251124Param struct {
 	// This is how the tool will be called by the model and in `tool_use` blocks.
 	//
 	// This field can be elided, and will marshal its zero value as "computer".
-	Name constant.Computer `json:"name,required"`
+	Name constant.Computer `json:"name" default:"computer"`
 	// This field can be elided, and will marshal its zero value as
 	// "computer_20251124".
-	Type constant.Computer20251124 `json:"type,required"`
+	Type constant.Computer20251124 `json:"type" default:"computer_20251124"`
 	paramObj
 }
 
@@ -7964,8 +19705,8 @@ func (r *BetaToolComputerUse20251124Param) UnmarshalJSON(data []byte) error {
 }
 
 type BetaToolReferenceBlock struct {
-	ToolName string                 `json:"tool_name,required"`
-	Type     constant.ToolReference `json:"type,required"`
+	ToolName string                 `json:"tool_name" api:"required"`
+	Type     constant.ToolReference `json:"type" default:"tool_reference"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		ToolName    respjson.Field
@@ -7985,11 +19726,11 @@ func (r *BetaToolReferenceBlock) UnmarshalJSON(data []byte) error {
 //
 // The properties ToolName, Type are required.
 type BetaToolReferenceBlockParam struct {
-	ToolName string `json:"tool_name,required"`
+	ToolName string `json:"tool_name" api:"required"`
 	// Create a cache control breakpoint at this content block.
 	CacheControl BetaCacheControlEphemeralParam `json:"cache_control,omitzero"`
 	// This field can be elided, and will marshal its zero value as "tool_reference".
-	Type constant.ToolReference `json:"type,required"`
+	Type constant.ToolReference `json:"type" default:"tool_reference"`
 	paramObj
 }
 
@@ -8003,13 +19744,15 @@ func (r *BetaToolReferenceBlockParam) UnmarshalJSON(data []byte) error {
 
 // The properties ToolUseID, Type are required.
 type BetaToolResultBlockParam struct {
-	ToolUseID string          `json:"tool_use_id,required"`
-	IsError   param.Opt[bool] `json:"is_error,omitzero"`
+	ToolUseID string `json:"tool_use_id" api:"required"`
+	// For a toolset member tool_result, the toolset family of the paired tool_use.
+	ToolsetName param.Opt[string] `json:"toolset_name,omitzero"`
+	IsError     param.Opt[bool]   `json:"is_error,omitzero"`
 	// Create a cache control breakpoint at this content block.
 	CacheControl BetaCacheControlEphemeralParam         `json:"cache_control,omitzero"`
 	Content      []BetaToolResultBlockParamContentUnion `json:"content,omitzero"`
 	// This field can be elided, and will marshal its zero value as "tool_result".
-	Type constant.ToolResult `json:"type,required"`
+	Type constant.ToolResult `json:"type" default:"tool_result"`
 	paramObj
 }
 
@@ -8040,6 +19783,7 @@ type BetaToolResultBlockParamContentUnion struct {
 	OfSearchResult  *BetaSearchResultBlockParam    `json:",omitzero,inline"`
 	OfDocument      *BetaRequestDocumentBlockParam `json:",omitzero,inline"`
 	OfToolReference *BetaToolReferenceBlockParam   `json:",omitzero,inline"`
+	OfBrowserState  *BetaBrowserStateBlockParam    `json:",omitzero,inline"`
 	paramUnion
 }
 
@@ -8048,7 +19792,8 @@ func (u BetaToolResultBlockParamContentUnion) MarshalJSON() ([]byte, error) {
 		u.OfImage,
 		u.OfSearchResult,
 		u.OfDocument,
-		u.OfToolReference)
+		u.OfToolReference,
+		u.OfBrowserState)
 }
 func (u *BetaToolResultBlockParamContentUnion) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, u)
@@ -8065,6 +19810,8 @@ func (u *BetaToolResultBlockParamContentUnion) asAny() any {
 		return u.OfDocument
 	} else if !param.IsOmitted(u.OfToolReference) {
 		return u.OfToolReference
+	} else if !param.IsOmitted(u.OfBrowserState) {
+		return u.OfBrowserState
 	}
 	return nil
 }
@@ -8073,6 +19820,14 @@ func (u *BetaToolResultBlockParamContentUnion) asAny() any {
 func (u BetaToolResultBlockParamContentUnion) GetText() *string {
 	if vt := u.OfText; vt != nil {
 		return &vt.Text
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u BetaToolResultBlockParamContentUnion) GetTransformations() *BetaImageTransformationsParam {
+	if vt := u.OfImage; vt != nil {
+		return &vt.Transformations
 	}
 	return nil
 }
@@ -8102,17 +19857,35 @@ func (u BetaToolResultBlockParamContentUnion) GetToolName() *string {
 }
 
 // Returns a pointer to the underlying variant's property, if present.
+func (u BetaToolResultBlockParamContentUnion) GetTabs() []BetaBrowserStateTabEntryParam {
+	if vt := u.OfBrowserState; vt != nil {
+		return vt.Tabs
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u BetaToolResultBlockParamContentUnion) GetStateChanges() []BetaBrowserStateChangeUnionParam {
+	if vt := u.OfBrowserState; vt != nil {
+		return vt.StateChanges
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
 func (u BetaToolResultBlockParamContentUnion) GetType() *string {
 	if vt := u.OfText; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfImage; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfSearchResult; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfDocument; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfToolReference; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
+	} else if vt := u.OfBrowserState; vt != nil {
+		return paramutil.AddrOrDefault(vt.Type)
 	}
 	return nil
 }
@@ -8138,6 +19911,8 @@ func (u BetaToolResultBlockParamContentUnion) GetCacheControl() *BetaCacheContro
 	} else if vt := u.OfDocument; vt != nil {
 		return &vt.CacheControl
 	} else if vt := u.OfToolReference; vt != nil {
+		return &vt.CacheControl
+	} else if vt := u.OfBrowserState; vt != nil {
 		return &vt.CacheControl
 	}
 	return nil
@@ -8282,16 +20057,82 @@ func (u betaToolResultBlockParamContentUnionSource) GetFileID() *string {
 	return nil
 }
 
+func init() {
+	apijson.RegisterUnion[BetaToolResultBlockParamContentUnion](
+		"type",
+		apijson.Discriminator[BetaTextBlockParam]("text"),
+		apijson.Discriminator[BetaImageBlockParam]("image"),
+		apijson.Discriminator[BetaSearchResultBlockParam]("search_result"),
+		apijson.Discriminator[BetaRequestDocumentBlockParam]("document"),
+		apijson.Discriminator[BetaToolReferenceBlockParam]("tool_reference"),
+		apijson.Discriminator[BetaBrowserStateBlockParam]("browser_state"),
+	)
+}
+
+type BetaToolSearchToolBm25_20251119 struct {
+	// Name of the tool.
+	//
+	// This is how the tool will be called by the model and in `tool_use` blocks.
+	Name constant.ToolSearchToolBm25 `json:"name" default:"tool_search_tool_bm25"`
+	// Any of "tool_search_tool_bm25_20251119", "tool_search_tool_bm25".
+	Type BetaToolSearchToolBm25_20251119Type `json:"type" api:"required"`
+	// Any of "direct", "code_execution_20250825", "code_execution_20260120",
+	// "code_execution_20260521".
+	AllowedCallers []string `json:"allowed_callers"`
+	// Create a cache control breakpoint at this content block.
+	CacheControl BetaCacheControlEphemeral `json:"cache_control" api:"nullable"`
+	// If true, tool will not be included in initial system prompt. Only loaded when
+	// returned via tool_reference from tool search.
+	DeferLoading bool `json:"defer_loading"`
+	// When true, guarantees schema validation on tool names and inputs
+	Strict bool `json:"strict"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Name           respjson.Field
+		Type           respjson.Field
+		AllowedCallers respjson.Field
+		CacheControl   respjson.Field
+		DeferLoading   respjson.Field
+		Strict         respjson.Field
+		ExtraFields    map[string]respjson.Field
+		raw            string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaToolSearchToolBm25_20251119) RawJSON() string { return r.JSON.raw }
+func (r *BetaToolSearchToolBm25_20251119) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaToolSearchToolBm25_20251119 to a
+// BetaToolSearchToolBm25_20251119Param.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaToolSearchToolBm25_20251119Param.Overrides()
+func (r BetaToolSearchToolBm25_20251119) ToParam() BetaToolSearchToolBm25_20251119Param {
+	return param.Override[BetaToolSearchToolBm25_20251119Param](json.RawMessage(r.RawJSON()))
+}
+
+type BetaToolSearchToolBm25_20251119Type string
+
+const (
+	BetaToolSearchToolBm25_20251119TypeToolSearchToolBm25_20251119 BetaToolSearchToolBm25_20251119Type = "tool_search_tool_bm25_20251119"
+	BetaToolSearchToolBm25_20251119TypeToolSearchToolBm25          BetaToolSearchToolBm25_20251119Type = "tool_search_tool_bm25"
+)
+
 // The properties Name, Type are required.
 type BetaToolSearchToolBm25_20251119Param struct {
 	// Any of "tool_search_tool_bm25_20251119", "tool_search_tool_bm25".
-	Type BetaToolSearchToolBm25_20251119Type `json:"type,omitzero,required"`
+	Type BetaToolSearchToolBm25_20251119Type `json:"type,omitzero" api:"required"`
 	// If true, tool will not be included in initial system prompt. Only loaded when
 	// returned via tool_reference from tool search.
 	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
 	// When true, guarantees schema validation on tool names and inputs
 	Strict param.Opt[bool] `json:"strict,omitzero"`
-	// Any of "direct", "code_execution_20250825", "code_execution_20260120".
+	// Any of "direct", "code_execution_20250825", "code_execution_20260120",
+	// "code_execution_20260521".
 	AllowedCallers []string `json:"allowed_callers,omitzero"`
 	// Create a cache control breakpoint at this content block.
 	CacheControl  BetaCacheControlEphemeralParam `json:"cache_control,omitzero"`
@@ -8302,7 +20143,7 @@ type BetaToolSearchToolBm25_20251119Param struct {
 	//
 	// This field can be elided, and will marshal its zero value as
 	// "tool_search_tool_bm25".
-	Name constant.ToolSearchToolBm25 `json:"name,required"`
+	Name constant.ToolSearchToolBm25 `json:"name" default:"tool_search_tool_bm25"`
 	paramObj
 }
 
@@ -8314,23 +20155,70 @@ func (r *BetaToolSearchToolBm25_20251119Param) UnmarshalJSON(data []byte) error 
 	return apijson.UnmarshalRoot(data, r)
 }
 
-type BetaToolSearchToolBm25_20251119Type string
+type BetaToolSearchToolRegex20251119 struct {
+	// Name of the tool.
+	//
+	// This is how the tool will be called by the model and in `tool_use` blocks.
+	Name constant.ToolSearchToolRegex `json:"name" default:"tool_search_tool_regex"`
+	// Any of "tool_search_tool_regex_20251119", "tool_search_tool_regex".
+	Type BetaToolSearchToolRegex20251119Type `json:"type" api:"required"`
+	// Any of "direct", "code_execution_20250825", "code_execution_20260120",
+	// "code_execution_20260521".
+	AllowedCallers []string `json:"allowed_callers"`
+	// Create a cache control breakpoint at this content block.
+	CacheControl BetaCacheControlEphemeral `json:"cache_control" api:"nullable"`
+	// If true, tool will not be included in initial system prompt. Only loaded when
+	// returned via tool_reference from tool search.
+	DeferLoading bool `json:"defer_loading"`
+	// When true, guarantees schema validation on tool names and inputs
+	Strict bool `json:"strict"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Name           respjson.Field
+		Type           respjson.Field
+		AllowedCallers respjson.Field
+		CacheControl   respjson.Field
+		DeferLoading   respjson.Field
+		Strict         respjson.Field
+		ExtraFields    map[string]respjson.Field
+		raw            string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaToolSearchToolRegex20251119) RawJSON() string { return r.JSON.raw }
+func (r *BetaToolSearchToolRegex20251119) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaToolSearchToolRegex20251119 to a
+// BetaToolSearchToolRegex20251119Param.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaToolSearchToolRegex20251119Param.Overrides()
+func (r BetaToolSearchToolRegex20251119) ToParam() BetaToolSearchToolRegex20251119Param {
+	return param.Override[BetaToolSearchToolRegex20251119Param](json.RawMessage(r.RawJSON()))
+}
+
+type BetaToolSearchToolRegex20251119Type string
 
 const (
-	BetaToolSearchToolBm25_20251119TypeToolSearchToolBm25_20251119 BetaToolSearchToolBm25_20251119Type = "tool_search_tool_bm25_20251119"
-	BetaToolSearchToolBm25_20251119TypeToolSearchToolBm25          BetaToolSearchToolBm25_20251119Type = "tool_search_tool_bm25"
+	BetaToolSearchToolRegex20251119TypeToolSearchToolRegex20251119 BetaToolSearchToolRegex20251119Type = "tool_search_tool_regex_20251119"
+	BetaToolSearchToolRegex20251119TypeToolSearchToolRegex         BetaToolSearchToolRegex20251119Type = "tool_search_tool_regex"
 )
 
 // The properties Name, Type are required.
 type BetaToolSearchToolRegex20251119Param struct {
 	// Any of "tool_search_tool_regex_20251119", "tool_search_tool_regex".
-	Type BetaToolSearchToolRegex20251119Type `json:"type,omitzero,required"`
+	Type BetaToolSearchToolRegex20251119Type `json:"type,omitzero" api:"required"`
 	// If true, tool will not be included in initial system prompt. Only loaded when
 	// returned via tool_reference from tool search.
 	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
 	// When true, guarantees schema validation on tool names and inputs
 	Strict param.Opt[bool] `json:"strict,omitzero"`
-	// Any of "direct", "code_execution_20250825", "code_execution_20260120".
+	// Any of "direct", "code_execution_20250825", "code_execution_20260120",
+	// "code_execution_20260521".
 	AllowedCallers []string `json:"allowed_callers,omitzero"`
 	// Create a cache control breakpoint at this content block.
 	CacheControl BetaCacheControlEphemeralParam `json:"cache_control,omitzero"`
@@ -8340,7 +20228,7 @@ type BetaToolSearchToolRegex20251119Param struct {
 	//
 	// This field can be elided, and will marshal its zero value as
 	// "tool_search_tool_regex".
-	Name constant.ToolSearchToolRegex `json:"name,required"`
+	Name constant.ToolSearchToolRegex `json:"name" default:"tool_search_tool_regex"`
 	paramObj
 }
 
@@ -8352,17 +20240,10 @@ func (r *BetaToolSearchToolRegex20251119Param) UnmarshalJSON(data []byte) error 
 	return apijson.UnmarshalRoot(data, r)
 }
 
-type BetaToolSearchToolRegex20251119Type string
-
-const (
-	BetaToolSearchToolRegex20251119TypeToolSearchToolRegex20251119 BetaToolSearchToolRegex20251119Type = "tool_search_tool_regex_20251119"
-	BetaToolSearchToolRegex20251119TypeToolSearchToolRegex         BetaToolSearchToolRegex20251119Type = "tool_search_tool_regex"
-)
-
 type BetaToolSearchToolResultBlock struct {
-	Content   BetaToolSearchToolResultBlockContentUnion `json:"content,required"`
-	ToolUseID string                                    `json:"tool_use_id,required"`
-	Type      constant.ToolSearchToolResult             `json:"type,required"`
+	Content   BetaToolSearchToolResultBlockContentUnion `json:"content" api:"required"`
+	ToolUseID string                                    `json:"tool_use_id" api:"required"`
+	Type      constant.ToolSearchToolResult             `json:"type" default:"tool_search_tool_result"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		Content     respjson.Field
@@ -8420,13 +20301,13 @@ func (r *BetaToolSearchToolResultBlockContentUnion) UnmarshalJSON(data []byte) e
 
 // The properties Content, ToolUseID, Type are required.
 type BetaToolSearchToolResultBlockParam struct {
-	Content   BetaToolSearchToolResultBlockParamContentUnion `json:"content,omitzero,required"`
-	ToolUseID string                                         `json:"tool_use_id,required"`
+	Content   BetaToolSearchToolResultBlockParamContentUnion `json:"content,omitzero" api:"required"`
+	ToolUseID string                                         `json:"tool_use_id" api:"required"`
 	// Create a cache control breakpoint at this content block.
 	CacheControl BetaCacheControlEphemeralParam `json:"cache_control,omitzero"`
 	// This field can be elided, and will marshal its zero value as
 	// "tool_search_tool_result".
-	Type constant.ToolSearchToolResult `json:"type,required"`
+	Type constant.ToolSearchToolResult `json:"type" default:"tool_search_tool_result"`
 	paramObj
 }
 
@@ -8472,6 +20353,14 @@ func (u BetaToolSearchToolResultBlockParamContentUnion) GetErrorCode() *string {
 }
 
 // Returns a pointer to the underlying variant's property, if present.
+func (u BetaToolSearchToolResultBlockParamContentUnion) GetErrorMessage() *string {
+	if vt := u.OfRequestToolSearchToolResultError; vt != nil && vt.ErrorMessage.Valid() {
+		return &vt.ErrorMessage.Value
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
 func (u BetaToolSearchToolResultBlockParamContentUnion) GetToolReferences() []BetaToolReferenceBlockParam {
 	if vt := u.OfRequestToolSearchToolSearchResultBlock; vt != nil {
 		return vt.ToolReferences
@@ -8482,9 +20371,9 @@ func (u BetaToolSearchToolResultBlockParamContentUnion) GetToolReferences() []Be
 // Returns a pointer to the underlying variant's property, if present.
 func (u BetaToolSearchToolResultBlockParamContentUnion) GetType() *string {
 	if vt := u.OfRequestToolSearchToolResultError; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfRequestToolSearchToolSearchResultBlock; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	}
 	return nil
 }
@@ -8492,9 +20381,9 @@ func (u BetaToolSearchToolResultBlockParamContentUnion) GetType() *string {
 type BetaToolSearchToolResultError struct {
 	// Any of "invalid_tool_input", "unavailable", "too_many_requests",
 	// "execution_time_exceeded".
-	ErrorCode    BetaToolSearchToolResultErrorErrorCode `json:"error_code,required"`
-	ErrorMessage string                                 `json:"error_message,required"`
-	Type         constant.ToolSearchToolResultError     `json:"type,required"`
+	ErrorCode    BetaToolSearchToolResultErrorErrorCode `json:"error_code" api:"required"`
+	ErrorMessage string                                 `json:"error_message" api:"required"`
+	Type         constant.ToolSearchToolResultError     `json:"type" default:"tool_search_tool_result_error"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		ErrorCode    respjson.Field
@@ -8524,10 +20413,11 @@ const (
 type BetaToolSearchToolResultErrorParam struct {
 	// Any of "invalid_tool_input", "unavailable", "too_many_requests",
 	// "execution_time_exceeded".
-	ErrorCode BetaToolSearchToolResultErrorParamErrorCode `json:"error_code,omitzero,required"`
+	ErrorCode    BetaToolSearchToolResultErrorParamErrorCode `json:"error_code,omitzero" api:"required"`
+	ErrorMessage param.Opt[string]                           `json:"error_message,omitzero"`
 	// This field can be elided, and will marshal its zero value as
 	// "tool_search_tool_result_error".
-	Type constant.ToolSearchToolResultError `json:"type,required"`
+	Type constant.ToolSearchToolResultError `json:"type" default:"tool_search_tool_result_error"`
 	paramObj
 }
 
@@ -8549,8 +20439,8 @@ const (
 )
 
 type BetaToolSearchToolSearchResultBlock struct {
-	ToolReferences []BetaToolReferenceBlock            `json:"tool_references,required"`
-	Type           constant.ToolSearchToolSearchResult `json:"type,required"`
+	ToolReferences []BetaToolReferenceBlock            `json:"tool_references" api:"required"`
+	Type           constant.ToolSearchToolSearchResult `json:"type" default:"tool_search_tool_search_result"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		ToolReferences respjson.Field
@@ -8568,10 +20458,10 @@ func (r *BetaToolSearchToolSearchResultBlock) UnmarshalJSON(data []byte) error {
 
 // The properties ToolReferences, Type are required.
 type BetaToolSearchToolSearchResultBlockParam struct {
-	ToolReferences []BetaToolReferenceBlockParam `json:"tool_references,omitzero,required"`
+	ToolReferences []BetaToolReferenceBlockParam `json:"tool_references,omitzero" api:"required"`
 	// This field can be elided, and will marshal its zero value as
 	// "tool_search_tool_search_result".
-	Type constant.ToolSearchToolSearchResult `json:"type,required"`
+	Type constant.ToolSearchToolSearchResult `json:"type" default:"tool_search_tool_search_result"`
 	paramObj
 }
 
@@ -8583,6 +20473,53 @@ func (r *BetaToolSearchToolSearchResultBlockParam) UnmarshalJSON(data []byte) er
 	return apijson.UnmarshalRoot(data, r)
 }
 
+type BetaToolTextEditor20241022 struct {
+	// Name of the tool.
+	//
+	// This is how the tool will be called by the model and in `tool_use` blocks.
+	Name constant.StrReplaceEditor   `json:"name" default:"str_replace_editor"`
+	Type constant.TextEditor20241022 `json:"type" default:"text_editor_20241022"`
+	// Any of "direct", "code_execution_20250825", "code_execution_20260120",
+	// "code_execution_20260521".
+	AllowedCallers []string `json:"allowed_callers"`
+	// Create a cache control breakpoint at this content block.
+	CacheControl BetaCacheControlEphemeral `json:"cache_control" api:"nullable"`
+	// If true, tool will not be included in initial system prompt. Only loaded when
+	// returned via tool_reference from tool search.
+	DeferLoading  bool             `json:"defer_loading"`
+	InputExamples []map[string]any `json:"input_examples"`
+	// When true, guarantees schema validation on tool names and inputs
+	Strict bool `json:"strict"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Name           respjson.Field
+		Type           respjson.Field
+		AllowedCallers respjson.Field
+		CacheControl   respjson.Field
+		DeferLoading   respjson.Field
+		InputExamples  respjson.Field
+		Strict         respjson.Field
+		ExtraFields    map[string]respjson.Field
+		raw            string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaToolTextEditor20241022) RawJSON() string { return r.JSON.raw }
+func (r *BetaToolTextEditor20241022) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaToolTextEditor20241022 to a
+// BetaToolTextEditor20241022Param.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaToolTextEditor20241022Param.Overrides()
+func (r BetaToolTextEditor20241022) ToParam() BetaToolTextEditor20241022Param {
+	return param.Override[BetaToolTextEditor20241022Param](json.RawMessage(r.RawJSON()))
+}
+
 // The properties Name, Type are required.
 type BetaToolTextEditor20241022Param struct {
 	// If true, tool will not be included in initial system prompt. Only loaded when
@@ -8590,7 +20527,8 @@ type BetaToolTextEditor20241022Param struct {
 	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
 	// When true, guarantees schema validation on tool names and inputs
 	Strict param.Opt[bool] `json:"strict,omitzero"`
-	// Any of "direct", "code_execution_20250825", "code_execution_20260120".
+	// Any of "direct", "code_execution_20250825", "code_execution_20260120",
+	// "code_execution_20260521".
 	AllowedCallers []string `json:"allowed_callers,omitzero"`
 	// Create a cache control breakpoint at this content block.
 	CacheControl  BetaCacheControlEphemeralParam `json:"cache_control,omitzero"`
@@ -8601,10 +20539,10 @@ type BetaToolTextEditor20241022Param struct {
 	//
 	// This field can be elided, and will marshal its zero value as
 	// "str_replace_editor".
-	Name constant.StrReplaceEditor `json:"name,required"`
+	Name constant.StrReplaceEditor `json:"name" default:"str_replace_editor"`
 	// This field can be elided, and will marshal its zero value as
 	// "text_editor_20241022".
-	Type constant.TextEditor20241022 `json:"type,required"`
+	Type constant.TextEditor20241022 `json:"type" default:"text_editor_20241022"`
 	paramObj
 }
 
@@ -8616,6 +20554,53 @@ func (r *BetaToolTextEditor20241022Param) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
+type BetaToolTextEditor20250124 struct {
+	// Name of the tool.
+	//
+	// This is how the tool will be called by the model and in `tool_use` blocks.
+	Name constant.StrReplaceEditor   `json:"name" default:"str_replace_editor"`
+	Type constant.TextEditor20250124 `json:"type" default:"text_editor_20250124"`
+	// Any of "direct", "code_execution_20250825", "code_execution_20260120",
+	// "code_execution_20260521".
+	AllowedCallers []string `json:"allowed_callers"`
+	// Create a cache control breakpoint at this content block.
+	CacheControl BetaCacheControlEphemeral `json:"cache_control" api:"nullable"`
+	// If true, tool will not be included in initial system prompt. Only loaded when
+	// returned via tool_reference from tool search.
+	DeferLoading  bool             `json:"defer_loading"`
+	InputExamples []map[string]any `json:"input_examples"`
+	// When true, guarantees schema validation on tool names and inputs
+	Strict bool `json:"strict"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Name           respjson.Field
+		Type           respjson.Field
+		AllowedCallers respjson.Field
+		CacheControl   respjson.Field
+		DeferLoading   respjson.Field
+		InputExamples  respjson.Field
+		Strict         respjson.Field
+		ExtraFields    map[string]respjson.Field
+		raw            string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaToolTextEditor20250124) RawJSON() string { return r.JSON.raw }
+func (r *BetaToolTextEditor20250124) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaToolTextEditor20250124 to a
+// BetaToolTextEditor20250124Param.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaToolTextEditor20250124Param.Overrides()
+func (r BetaToolTextEditor20250124) ToParam() BetaToolTextEditor20250124Param {
+	return param.Override[BetaToolTextEditor20250124Param](json.RawMessage(r.RawJSON()))
+}
+
 // The properties Name, Type are required.
 type BetaToolTextEditor20250124Param struct {
 	// If true, tool will not be included in initial system prompt. Only loaded when
@@ -8623,7 +20608,8 @@ type BetaToolTextEditor20250124Param struct {
 	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
 	// When true, guarantees schema validation on tool names and inputs
 	Strict param.Opt[bool] `json:"strict,omitzero"`
-	// Any of "direct", "code_execution_20250825", "code_execution_20260120".
+	// Any of "direct", "code_execution_20250825", "code_execution_20260120",
+	// "code_execution_20260521".
 	AllowedCallers []string `json:"allowed_callers,omitzero"`
 	// Create a cache control breakpoint at this content block.
 	CacheControl  BetaCacheControlEphemeralParam `json:"cache_control,omitzero"`
@@ -8634,10 +20620,10 @@ type BetaToolTextEditor20250124Param struct {
 	//
 	// This field can be elided, and will marshal its zero value as
 	// "str_replace_editor".
-	Name constant.StrReplaceEditor `json:"name,required"`
+	Name constant.StrReplaceEditor `json:"name" default:"str_replace_editor"`
 	// This field can be elided, and will marshal its zero value as
 	// "text_editor_20250124".
-	Type constant.TextEditor20250124 `json:"type,required"`
+	Type constant.TextEditor20250124 `json:"type" default:"text_editor_20250124"`
 	paramObj
 }
 
@@ -8649,6 +20635,53 @@ func (r *BetaToolTextEditor20250124Param) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
+type BetaToolTextEditor20250429 struct {
+	// Name of the tool.
+	//
+	// This is how the tool will be called by the model and in `tool_use` blocks.
+	Name constant.StrReplaceBasedEditTool `json:"name" default:"str_replace_based_edit_tool"`
+	Type constant.TextEditor20250429      `json:"type" default:"text_editor_20250429"`
+	// Any of "direct", "code_execution_20250825", "code_execution_20260120",
+	// "code_execution_20260521".
+	AllowedCallers []string `json:"allowed_callers"`
+	// Create a cache control breakpoint at this content block.
+	CacheControl BetaCacheControlEphemeral `json:"cache_control" api:"nullable"`
+	// If true, tool will not be included in initial system prompt. Only loaded when
+	// returned via tool_reference from tool search.
+	DeferLoading  bool             `json:"defer_loading"`
+	InputExamples []map[string]any `json:"input_examples"`
+	// When true, guarantees schema validation on tool names and inputs
+	Strict bool `json:"strict"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Name           respjson.Field
+		Type           respjson.Field
+		AllowedCallers respjson.Field
+		CacheControl   respjson.Field
+		DeferLoading   respjson.Field
+		InputExamples  respjson.Field
+		Strict         respjson.Field
+		ExtraFields    map[string]respjson.Field
+		raw            string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaToolTextEditor20250429) RawJSON() string { return r.JSON.raw }
+func (r *BetaToolTextEditor20250429) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaToolTextEditor20250429 to a
+// BetaToolTextEditor20250429Param.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaToolTextEditor20250429Param.Overrides()
+func (r BetaToolTextEditor20250429) ToParam() BetaToolTextEditor20250429Param {
+	return param.Override[BetaToolTextEditor20250429Param](json.RawMessage(r.RawJSON()))
+}
+
 // The properties Name, Type are required.
 type BetaToolTextEditor20250429Param struct {
 	// If true, tool will not be included in initial system prompt. Only loaded when
@@ -8656,7 +20689,8 @@ type BetaToolTextEditor20250429Param struct {
 	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
 	// When true, guarantees schema validation on tool names and inputs
 	Strict param.Opt[bool] `json:"strict,omitzero"`
-	// Any of "direct", "code_execution_20250825", "code_execution_20260120".
+	// Any of "direct", "code_execution_20250825", "code_execution_20260120",
+	// "code_execution_20260521".
 	AllowedCallers []string `json:"allowed_callers,omitzero"`
 	// Create a cache control breakpoint at this content block.
 	CacheControl  BetaCacheControlEphemeralParam `json:"cache_control,omitzero"`
@@ -8667,10 +20701,10 @@ type BetaToolTextEditor20250429Param struct {
 	//
 	// This field can be elided, and will marshal its zero value as
 	// "str_replace_based_edit_tool".
-	Name constant.StrReplaceBasedEditTool `json:"name,required"`
+	Name constant.StrReplaceBasedEditTool `json:"name" default:"str_replace_based_edit_tool"`
 	// This field can be elided, and will marshal its zero value as
 	// "text_editor_20250429".
-	Type constant.TextEditor20250429 `json:"type,required"`
+	Type constant.TextEditor20250429 `json:"type" default:"text_editor_20250429"`
 	paramObj
 }
 
@@ -8680,6 +20714,57 @@ func (r BetaToolTextEditor20250429Param) MarshalJSON() (data []byte, err error) 
 }
 func (r *BetaToolTextEditor20250429Param) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaToolTextEditor20250728 struct {
+	// Name of the tool.
+	//
+	// This is how the tool will be called by the model and in `tool_use` blocks.
+	Name constant.StrReplaceBasedEditTool `json:"name" default:"str_replace_based_edit_tool"`
+	Type constant.TextEditor20250728      `json:"type" default:"text_editor_20250728"`
+	// Any of "direct", "code_execution_20250825", "code_execution_20260120",
+	// "code_execution_20260521".
+	AllowedCallers []string `json:"allowed_callers"`
+	// Create a cache control breakpoint at this content block.
+	CacheControl BetaCacheControlEphemeral `json:"cache_control" api:"nullable"`
+	// If true, tool will not be included in initial system prompt. Only loaded when
+	// returned via tool_reference from tool search.
+	DeferLoading  bool             `json:"defer_loading"`
+	InputExamples []map[string]any `json:"input_examples"`
+	// Maximum number of characters to display when viewing a file. If not specified,
+	// defaults to displaying the full file.
+	MaxCharacters int64 `json:"max_characters" api:"nullable"`
+	// When true, guarantees schema validation on tool names and inputs
+	Strict bool `json:"strict"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Name           respjson.Field
+		Type           respjson.Field
+		AllowedCallers respjson.Field
+		CacheControl   respjson.Field
+		DeferLoading   respjson.Field
+		InputExamples  respjson.Field
+		MaxCharacters  respjson.Field
+		Strict         respjson.Field
+		ExtraFields    map[string]respjson.Field
+		raw            string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaToolTextEditor20250728) RawJSON() string { return r.JSON.raw }
+func (r *BetaToolTextEditor20250728) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaToolTextEditor20250728 to a
+// BetaToolTextEditor20250728Param.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaToolTextEditor20250728Param.Overrides()
+func (r BetaToolTextEditor20250728) ToParam() BetaToolTextEditor20250728Param {
+	return param.Override[BetaToolTextEditor20250728Param](json.RawMessage(r.RawJSON()))
 }
 
 // The properties Name, Type are required.
@@ -8692,7 +20777,8 @@ type BetaToolTextEditor20250728Param struct {
 	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
 	// When true, guarantees schema validation on tool names and inputs
 	Strict param.Opt[bool] `json:"strict,omitzero"`
-	// Any of "direct", "code_execution_20250825", "code_execution_20260120".
+	// Any of "direct", "code_execution_20250825", "code_execution_20260120",
+	// "code_execution_20260521".
 	AllowedCallers []string `json:"allowed_callers,omitzero"`
 	// Create a cache control breakpoint at this content block.
 	CacheControl  BetaCacheControlEphemeralParam `json:"cache_control,omitzero"`
@@ -8703,10 +20789,10 @@ type BetaToolTextEditor20250728Param struct {
 	//
 	// This field can be elided, and will marshal its zero value as
 	// "str_replace_based_edit_tool".
-	Name constant.StrReplaceBasedEditTool `json:"name,required"`
+	Name constant.StrReplaceBasedEditTool `json:"name" default:"str_replace_based_edit_tool"`
 	// This field can be elided, and will marshal its zero value as
 	// "text_editor_20250728".
-	Type constant.TextEditor20250728 `json:"type,required"`
+	Type constant.TextEditor20250728 `json:"type" default:"text_editor_20250728"`
 	paramObj
 }
 
@@ -8746,6 +20832,12 @@ func BetaToolUnionParamOfComputerUseTool20251124(displayHeightPx int64, displayW
 	return BetaToolUnionParam{OfComputerUseTool20251124: &variant}
 }
 
+func BetaToolUnionParamOfAdvisorTool20260301(model Model) BetaToolUnionParam {
+	var variant BetaAdvisorTool20260301Param
+	variant.Model = model
+	return BetaToolUnionParam{OfAdvisorTool20260301: &variant}
+}
+
 func BetaToolUnionParamOfToolSearchToolBm25_20251119(type_ BetaToolSearchToolBm25_20251119Type) BetaToolUnionParam {
 	var variant BetaToolSearchToolBm25_20251119Param
 	variant.Type = type_
@@ -8774,11 +20866,14 @@ type BetaToolUnionParam struct {
 	OfCodeExecutionTool20250522   *BetaCodeExecutionTool20250522Param   `json:",omitzero,inline"`
 	OfCodeExecutionTool20250825   *BetaCodeExecutionTool20250825Param   `json:",omitzero,inline"`
 	OfCodeExecutionTool20260120   *BetaCodeExecutionTool20260120Param   `json:",omitzero,inline"`
+	OfCodeExecutionTool20260521   *BetaCodeExecutionTool20260521Param   `json:",omitzero,inline"`
+	OfBrowserToolset20260801      *BetaBrowserToolset20260801Param      `json:",omitzero,inline"`
 	OfComputerUseTool20241022     *BetaToolComputerUse20241022Param     `json:",omitzero,inline"`
 	OfMemoryTool20250818          *BetaMemoryTool20250818Param          `json:",omitzero,inline"`
 	OfComputerUseTool20250124     *BetaToolComputerUse20250124Param     `json:",omitzero,inline"`
 	OfTextEditor20241022          *BetaToolTextEditor20241022Param      `json:",omitzero,inline"`
 	OfComputerUseTool20251124     *BetaToolComputerUse20251124Param     `json:",omitzero,inline"`
+	OfComputerToolset20260801     *BetaComputerToolset20260801Param     `json:",omitzero,inline"`
 	OfTextEditor20250124          *BetaToolTextEditor20250124Param      `json:",omitzero,inline"`
 	OfTextEditor20250429          *BetaToolTextEditor20250429Param      `json:",omitzero,inline"`
 	OfTextEditor20250728          *BetaToolTextEditor20250728Param      `json:",omitzero,inline"`
@@ -8786,6 +20881,10 @@ type BetaToolUnionParam struct {
 	OfWebFetchTool20250910        *BetaWebFetchTool20250910Param        `json:",omitzero,inline"`
 	OfWebSearchTool20260209       *BetaWebSearchTool20260209Param       `json:",omitzero,inline"`
 	OfWebFetchTool20260209        *BetaWebFetchTool20260209Param        `json:",omitzero,inline"`
+	OfWebFetchTool20260309        *BetaWebFetchTool20260309Param        `json:",omitzero,inline"`
+	OfWebSearchTool20260318       *BetaWebSearchTool20260318Param       `json:",omitzero,inline"`
+	OfWebFetchTool20260318        *BetaWebFetchTool20260318Param        `json:",omitzero,inline"`
+	OfAdvisorTool20260301         *BetaAdvisorTool20260301Param         `json:",omitzero,inline"`
 	OfToolSearchToolBm25_20251119 *BetaToolSearchToolBm25_20251119Param `json:",omitzero,inline"`
 	OfToolSearchToolRegex20251119 *BetaToolSearchToolRegex20251119Param `json:",omitzero,inline"`
 	OfMCPToolset                  *BetaMCPToolsetParam                  `json:",omitzero,inline"`
@@ -8799,11 +20898,14 @@ func (u BetaToolUnionParam) MarshalJSON() ([]byte, error) {
 		u.OfCodeExecutionTool20250522,
 		u.OfCodeExecutionTool20250825,
 		u.OfCodeExecutionTool20260120,
+		u.OfCodeExecutionTool20260521,
+		u.OfBrowserToolset20260801,
 		u.OfComputerUseTool20241022,
 		u.OfMemoryTool20250818,
 		u.OfComputerUseTool20250124,
 		u.OfTextEditor20241022,
 		u.OfComputerUseTool20251124,
+		u.OfComputerToolset20260801,
 		u.OfTextEditor20250124,
 		u.OfTextEditor20250429,
 		u.OfTextEditor20250728,
@@ -8811,6 +20913,10 @@ func (u BetaToolUnionParam) MarshalJSON() ([]byte, error) {
 		u.OfWebFetchTool20250910,
 		u.OfWebSearchTool20260209,
 		u.OfWebFetchTool20260209,
+		u.OfWebFetchTool20260309,
+		u.OfWebSearchTool20260318,
+		u.OfWebFetchTool20260318,
+		u.OfAdvisorTool20260301,
 		u.OfToolSearchToolBm25_20251119,
 		u.OfToolSearchToolRegex20251119,
 		u.OfMCPToolset)
@@ -8832,6 +20938,10 @@ func (u *BetaToolUnionParam) asAny() any {
 		return u.OfCodeExecutionTool20250825
 	} else if !param.IsOmitted(u.OfCodeExecutionTool20260120) {
 		return u.OfCodeExecutionTool20260120
+	} else if !param.IsOmitted(u.OfCodeExecutionTool20260521) {
+		return u.OfCodeExecutionTool20260521
+	} else if !param.IsOmitted(u.OfBrowserToolset20260801) {
+		return u.OfBrowserToolset20260801
 	} else if !param.IsOmitted(u.OfComputerUseTool20241022) {
 		return u.OfComputerUseTool20241022
 	} else if !param.IsOmitted(u.OfMemoryTool20250818) {
@@ -8842,6 +20952,8 @@ func (u *BetaToolUnionParam) asAny() any {
 		return u.OfTextEditor20241022
 	} else if !param.IsOmitted(u.OfComputerUseTool20251124) {
 		return u.OfComputerUseTool20251124
+	} else if !param.IsOmitted(u.OfComputerToolset20260801) {
+		return u.OfComputerToolset20260801
 	} else if !param.IsOmitted(u.OfTextEditor20250124) {
 		return u.OfTextEditor20250124
 	} else if !param.IsOmitted(u.OfTextEditor20250429) {
@@ -8856,6 +20968,14 @@ func (u *BetaToolUnionParam) asAny() any {
 		return u.OfWebSearchTool20260209
 	} else if !param.IsOmitted(u.OfWebFetchTool20260209) {
 		return u.OfWebFetchTool20260209
+	} else if !param.IsOmitted(u.OfWebFetchTool20260309) {
+		return u.OfWebFetchTool20260309
+	} else if !param.IsOmitted(u.OfWebSearchTool20260318) {
+		return u.OfWebSearchTool20260318
+	} else if !param.IsOmitted(u.OfWebFetchTool20260318) {
+		return u.OfWebFetchTool20260318
+	} else if !param.IsOmitted(u.OfAdvisorTool20260301) {
+		return u.OfAdvisorTool20260301
 	} else if !param.IsOmitted(u.OfToolSearchToolBm25_20251119) {
 		return u.OfToolSearchToolBm25_20251119
 	} else if !param.IsOmitted(u.OfToolSearchToolRegex20251119) {
@@ -8907,17 +21027,33 @@ func (u BetaToolUnionParam) GetMaxCharacters() *int64 {
 }
 
 // Returns a pointer to the underlying variant's property, if present.
-func (u BetaToolUnionParam) GetMCPServerName() *string {
-	if vt := u.OfMCPToolset; vt != nil {
-		return &vt.MCPServerName
+func (u BetaToolUnionParam) GetModel() *Model {
+	if vt := u.OfAdvisorTool20260301; vt != nil {
+		return &vt.Model
 	}
 	return nil
 }
 
 // Returns a pointer to the underlying variant's property, if present.
-func (u BetaToolUnionParam) GetConfigs() map[string]BetaMCPToolConfigParam {
+func (u BetaToolUnionParam) GetCaching() *BetaCacheControlEphemeralParam {
+	if vt := u.OfAdvisorTool20260301; vt != nil {
+		return &vt.Caching
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u BetaToolUnionParam) GetMaxTokens() *int64 {
+	if vt := u.OfAdvisorTool20260301; vt != nil && vt.MaxTokens.Valid() {
+		return &vt.MaxTokens.Value
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u BetaToolUnionParam) GetMCPServerName() *string {
 	if vt := u.OfMCPToolset; vt != nil {
-		return vt.Configs
+		return &vt.MCPServerName
 	}
 	return nil
 }
@@ -8931,47 +21067,65 @@ func (u BetaToolUnionParam) GetDefaultConfig() *BetaMCPToolDefaultConfigParam {
 }
 
 // Returns a pointer to the underlying variant's property, if present.
+func (u BetaToolUnionParam) GetTools() []BetaMCPToolParam {
+	if vt := u.OfMCPToolset; vt != nil {
+		return vt.Tools
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
 func (u BetaToolUnionParam) GetName() *string {
 	if vt := u.OfTool; vt != nil {
 		return (*string)(&vt.Name)
 	} else if vt := u.OfBashTool20241022; vt != nil {
-		return (*string)(&vt.Name)
+		return paramutil.AddrOrDefault(vt.Name)
 	} else if vt := u.OfBashTool20250124; vt != nil {
-		return (*string)(&vt.Name)
+		return paramutil.AddrOrDefault(vt.Name)
 	} else if vt := u.OfCodeExecutionTool20250522; vt != nil {
-		return (*string)(&vt.Name)
+		return paramutil.AddrOrDefault(vt.Name)
 	} else if vt := u.OfCodeExecutionTool20250825; vt != nil {
-		return (*string)(&vt.Name)
+		return paramutil.AddrOrDefault(vt.Name)
 	} else if vt := u.OfCodeExecutionTool20260120; vt != nil {
-		return (*string)(&vt.Name)
+		return paramutil.AddrOrDefault(vt.Name)
+	} else if vt := u.OfCodeExecutionTool20260521; vt != nil {
+		return paramutil.AddrOrDefault(vt.Name)
 	} else if vt := u.OfComputerUseTool20241022; vt != nil {
-		return (*string)(&vt.Name)
+		return paramutil.AddrOrDefault(vt.Name)
 	} else if vt := u.OfMemoryTool20250818; vt != nil {
-		return (*string)(&vt.Name)
+		return paramutil.AddrOrDefault(vt.Name)
 	} else if vt := u.OfComputerUseTool20250124; vt != nil {
-		return (*string)(&vt.Name)
+		return paramutil.AddrOrDefault(vt.Name)
 	} else if vt := u.OfTextEditor20241022; vt != nil {
-		return (*string)(&vt.Name)
+		return paramutil.AddrOrDefault(vt.Name)
 	} else if vt := u.OfComputerUseTool20251124; vt != nil {
-		return (*string)(&vt.Name)
+		return paramutil.AddrOrDefault(vt.Name)
 	} else if vt := u.OfTextEditor20250124; vt != nil {
-		return (*string)(&vt.Name)
+		return paramutil.AddrOrDefault(vt.Name)
 	} else if vt := u.OfTextEditor20250429; vt != nil {
-		return (*string)(&vt.Name)
+		return paramutil.AddrOrDefault(vt.Name)
 	} else if vt := u.OfTextEditor20250728; vt != nil {
-		return (*string)(&vt.Name)
+		return paramutil.AddrOrDefault(vt.Name)
 	} else if vt := u.OfWebSearchTool20250305; vt != nil {
-		return (*string)(&vt.Name)
+		return paramutil.AddrOrDefault(vt.Name)
 	} else if vt := u.OfWebFetchTool20250910; vt != nil {
-		return (*string)(&vt.Name)
+		return paramutil.AddrOrDefault(vt.Name)
 	} else if vt := u.OfWebSearchTool20260209; vt != nil {
-		return (*string)(&vt.Name)
+		return paramutil.AddrOrDefault(vt.Name)
 	} else if vt := u.OfWebFetchTool20260209; vt != nil {
-		return (*string)(&vt.Name)
+		return paramutil.AddrOrDefault(vt.Name)
+	} else if vt := u.OfWebFetchTool20260309; vt != nil {
+		return paramutil.AddrOrDefault(vt.Name)
+	} else if vt := u.OfWebSearchTool20260318; vt != nil {
+		return paramutil.AddrOrDefault(vt.Name)
+	} else if vt := u.OfWebFetchTool20260318; vt != nil {
+		return paramutil.AddrOrDefault(vt.Name)
+	} else if vt := u.OfAdvisorTool20260301; vt != nil {
+		return paramutil.AddrOrDefault(vt.Name)
 	} else if vt := u.OfToolSearchToolBm25_20251119; vt != nil {
-		return (*string)(&vt.Name)
+		return paramutil.AddrOrDefault(vt.Name)
 	} else if vt := u.OfToolSearchToolRegex20251119; vt != nil {
-		return (*string)(&vt.Name)
+		return paramutil.AddrOrDefault(vt.Name)
 	}
 	return nil
 }
@@ -8989,6 +21143,8 @@ func (u BetaToolUnionParam) GetDeferLoading() *bool {
 	} else if vt := u.OfCodeExecutionTool20250825; vt != nil && vt.DeferLoading.Valid() {
 		return &vt.DeferLoading.Value
 	} else if vt := u.OfCodeExecutionTool20260120; vt != nil && vt.DeferLoading.Valid() {
+		return &vt.DeferLoading.Value
+	} else if vt := u.OfCodeExecutionTool20260521; vt != nil && vt.DeferLoading.Valid() {
 		return &vt.DeferLoading.Value
 	} else if vt := u.OfComputerUseTool20241022; vt != nil && vt.DeferLoading.Valid() {
 		return &vt.DeferLoading.Value
@@ -9014,6 +21170,14 @@ func (u BetaToolUnionParam) GetDeferLoading() *bool {
 		return &vt.DeferLoading.Value
 	} else if vt := u.OfWebFetchTool20260209; vt != nil && vt.DeferLoading.Valid() {
 		return &vt.DeferLoading.Value
+	} else if vt := u.OfWebFetchTool20260309; vt != nil && vt.DeferLoading.Valid() {
+		return &vt.DeferLoading.Value
+	} else if vt := u.OfWebSearchTool20260318; vt != nil && vt.DeferLoading.Valid() {
+		return &vt.DeferLoading.Value
+	} else if vt := u.OfWebFetchTool20260318; vt != nil && vt.DeferLoading.Valid() {
+		return &vt.DeferLoading.Value
+	} else if vt := u.OfAdvisorTool20260301; vt != nil && vt.DeferLoading.Valid() {
+		return &vt.DeferLoading.Value
 	} else if vt := u.OfToolSearchToolBm25_20251119; vt != nil && vt.DeferLoading.Valid() {
 		return &vt.DeferLoading.Value
 	} else if vt := u.OfToolSearchToolRegex20251119; vt != nil && vt.DeferLoading.Valid() {
@@ -9035,6 +21199,8 @@ func (u BetaToolUnionParam) GetStrict() *bool {
 	} else if vt := u.OfCodeExecutionTool20250825; vt != nil && vt.Strict.Valid() {
 		return &vt.Strict.Value
 	} else if vt := u.OfCodeExecutionTool20260120; vt != nil && vt.Strict.Valid() {
+		return &vt.Strict.Value
+	} else if vt := u.OfCodeExecutionTool20260521; vt != nil && vt.Strict.Valid() {
 		return &vt.Strict.Value
 	} else if vt := u.OfComputerUseTool20241022; vt != nil && vt.Strict.Valid() {
 		return &vt.Strict.Value
@@ -9060,6 +21226,14 @@ func (u BetaToolUnionParam) GetStrict() *bool {
 		return &vt.Strict.Value
 	} else if vt := u.OfWebFetchTool20260209; vt != nil && vt.Strict.Valid() {
 		return &vt.Strict.Value
+	} else if vt := u.OfWebFetchTool20260309; vt != nil && vt.Strict.Valid() {
+		return &vt.Strict.Value
+	} else if vt := u.OfWebSearchTool20260318; vt != nil && vt.Strict.Valid() {
+		return &vt.Strict.Value
+	} else if vt := u.OfWebFetchTool20260318; vt != nil && vt.Strict.Valid() {
+		return &vt.Strict.Value
+	} else if vt := u.OfAdvisorTool20260301; vt != nil && vt.Strict.Valid() {
+		return &vt.Strict.Value
 	} else if vt := u.OfToolSearchToolBm25_20251119; vt != nil && vt.Strict.Valid() {
 		return &vt.Strict.Value
 	} else if vt := u.OfToolSearchToolRegex20251119; vt != nil && vt.Strict.Valid() {
@@ -9073,45 +21247,59 @@ func (u BetaToolUnionParam) GetType() *string {
 	if vt := u.OfTool; vt != nil {
 		return (*string)(&vt.Type)
 	} else if vt := u.OfBashTool20241022; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfBashTool20250124; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfCodeExecutionTool20250522; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfCodeExecutionTool20250825; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfCodeExecutionTool20260120; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
+	} else if vt := u.OfCodeExecutionTool20260521; vt != nil {
+		return paramutil.AddrOrDefault(vt.Type)
+	} else if vt := u.OfBrowserToolset20260801; vt != nil {
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfComputerUseTool20241022; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfMemoryTool20250818; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfComputerUseTool20250124; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfTextEditor20241022; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfComputerUseTool20251124; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
+	} else if vt := u.OfComputerToolset20260801; vt != nil {
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfTextEditor20250124; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfTextEditor20250429; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfTextEditor20250728; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfWebSearchTool20250305; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfWebFetchTool20250910; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfWebSearchTool20260209; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfWebFetchTool20260209; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
+	} else if vt := u.OfWebFetchTool20260309; vt != nil {
+		return paramutil.AddrOrDefault(vt.Type)
+	} else if vt := u.OfWebSearchTool20260318; vt != nil {
+		return paramutil.AddrOrDefault(vt.Type)
+	} else if vt := u.OfWebFetchTool20260318; vt != nil {
+		return paramutil.AddrOrDefault(vt.Type)
+	} else if vt := u.OfAdvisorTool20260301; vt != nil {
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfToolSearchToolBm25_20251119; vt != nil {
 		return (*string)(&vt.Type)
 	} else if vt := u.OfToolSearchToolRegex20251119; vt != nil {
 		return (*string)(&vt.Type)
 	} else if vt := u.OfMCPToolset; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	}
 	return nil
 }
@@ -9162,6 +21350,14 @@ func (u BetaToolUnionParam) GetMaxUses() *int64 {
 		return &vt.MaxUses.Value
 	} else if vt := u.OfWebFetchTool20260209; vt != nil && vt.MaxUses.Valid() {
 		return &vt.MaxUses.Value
+	} else if vt := u.OfWebFetchTool20260309; vt != nil && vt.MaxUses.Valid() {
+		return &vt.MaxUses.Value
+	} else if vt := u.OfWebSearchTool20260318; vt != nil && vt.MaxUses.Valid() {
+		return &vt.MaxUses.Value
+	} else if vt := u.OfWebFetchTool20260318; vt != nil && vt.MaxUses.Valid() {
+		return &vt.MaxUses.Value
+	} else if vt := u.OfAdvisorTool20260301; vt != nil && vt.MaxUses.Valid() {
+		return &vt.MaxUses.Value
 	}
 	return nil
 }
@@ -9172,6 +21368,30 @@ func (u BetaToolUnionParam) GetMaxContentTokens() *int64 {
 		return &vt.MaxContentTokens.Value
 	} else if vt := u.OfWebFetchTool20260209; vt != nil && vt.MaxContentTokens.Valid() {
 		return &vt.MaxContentTokens.Value
+	} else if vt := u.OfWebFetchTool20260309; vt != nil && vt.MaxContentTokens.Valid() {
+		return &vt.MaxContentTokens.Value
+	} else if vt := u.OfWebFetchTool20260318; vt != nil && vt.MaxContentTokens.Valid() {
+		return &vt.MaxContentTokens.Value
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u BetaToolUnionParam) GetUseCache() *bool {
+	if vt := u.OfWebFetchTool20260309; vt != nil && vt.UseCache.Valid() {
+		return &vt.UseCache.Value
+	} else if vt := u.OfWebFetchTool20260318; vt != nil && vt.UseCache.Valid() {
+		return &vt.UseCache.Value
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u BetaToolUnionParam) GetResponseInclusion() *string {
+	if vt := u.OfWebSearchTool20260318; vt != nil {
+		return (*string)(&vt.ResponseInclusion)
+	} else if vt := u.OfWebFetchTool20260318; vt != nil {
+		return (*string)(&vt.ResponseInclusion)
 	}
 	return nil
 }
@@ -9190,6 +21410,8 @@ func (u BetaToolUnionParam) GetAllowedCallers() []string {
 	} else if vt := u.OfCodeExecutionTool20250825; vt != nil {
 		return vt.AllowedCallers
 	} else if vt := u.OfCodeExecutionTool20260120; vt != nil {
+		return vt.AllowedCallers
+	} else if vt := u.OfCodeExecutionTool20260521; vt != nil {
 		return vt.AllowedCallers
 	} else if vt := u.OfComputerUseTool20241022; vt != nil {
 		return vt.AllowedCallers
@@ -9214,6 +21436,14 @@ func (u BetaToolUnionParam) GetAllowedCallers() []string {
 	} else if vt := u.OfWebSearchTool20260209; vt != nil {
 		return vt.AllowedCallers
 	} else if vt := u.OfWebFetchTool20260209; vt != nil {
+		return vt.AllowedCallers
+	} else if vt := u.OfWebFetchTool20260309; vt != nil {
+		return vt.AllowedCallers
+	} else if vt := u.OfWebSearchTool20260318; vt != nil {
+		return vt.AllowedCallers
+	} else if vt := u.OfWebFetchTool20260318; vt != nil {
+		return vt.AllowedCallers
+	} else if vt := u.OfAdvisorTool20260301; vt != nil {
 		return vt.AllowedCallers
 	} else if vt := u.OfToolSearchToolBm25_20251119; vt != nil {
 		return vt.AllowedCallers
@@ -9237,6 +21467,10 @@ func (u BetaToolUnionParam) GetCacheControl() *BetaCacheControlEphemeralParam {
 		return &vt.CacheControl
 	} else if vt := u.OfCodeExecutionTool20260120; vt != nil {
 		return &vt.CacheControl
+	} else if vt := u.OfCodeExecutionTool20260521; vt != nil {
+		return &vt.CacheControl
+	} else if vt := u.OfBrowserToolset20260801; vt != nil {
+		return &vt.CacheControl
 	} else if vt := u.OfComputerUseTool20241022; vt != nil {
 		return &vt.CacheControl
 	} else if vt := u.OfMemoryTool20250818; vt != nil {
@@ -9246,6 +21480,8 @@ func (u BetaToolUnionParam) GetCacheControl() *BetaCacheControlEphemeralParam {
 	} else if vt := u.OfTextEditor20241022; vt != nil {
 		return &vt.CacheControl
 	} else if vt := u.OfComputerUseTool20251124; vt != nil {
+		return &vt.CacheControl
+	} else if vt := u.OfComputerToolset20260801; vt != nil {
 		return &vt.CacheControl
 	} else if vt := u.OfTextEditor20250124; vt != nil {
 		return &vt.CacheControl
@@ -9260,6 +21496,14 @@ func (u BetaToolUnionParam) GetCacheControl() *BetaCacheControlEphemeralParam {
 	} else if vt := u.OfWebSearchTool20260209; vt != nil {
 		return &vt.CacheControl
 	} else if vt := u.OfWebFetchTool20260209; vt != nil {
+		return &vt.CacheControl
+	} else if vt := u.OfWebFetchTool20260309; vt != nil {
+		return &vt.CacheControl
+	} else if vt := u.OfWebSearchTool20260318; vt != nil {
+		return &vt.CacheControl
+	} else if vt := u.OfWebFetchTool20260318; vt != nil {
+		return &vt.CacheControl
+	} else if vt := u.OfAdvisorTool20260301; vt != nil {
 		return &vt.CacheControl
 	} else if vt := u.OfToolSearchToolBm25_20251119; vt != nil {
 		return &vt.CacheControl
@@ -9300,6 +21544,963 @@ func (u BetaToolUnionParam) GetInputExamples() []map[string]any {
 	return nil
 }
 
+// Returns a subunion which exports methods to access subproperties
+//
+// Or use AsAny() to get the underlying value
+func (u BetaToolUnionParam) GetConfigs() (res betaToolUnionParamConfigs) {
+	if vt := u.OfBrowserToolset20260801; vt != nil {
+		res.any = &vt.Configs
+	} else if vt := u.OfComputerToolset20260801; vt != nil {
+		res.any = &vt.Configs
+	} else if vt := u.OfMCPToolset; vt != nil {
+		res.any = &vt.Configs
+	}
+	return
+}
+
+// Can have the runtime types [*BetaBrowserToolsetConfigsParam],
+// [*BetaComputerToolsetConfigsParam], [\*map[string]BetaMCPToolConfigParam]
+type betaToolUnionParamConfigs struct{ any }
+
+// Use the following switch statement to get the type of the union:
+//
+//	switch u.AsAny().(type) {
+//	case *anthropic.BetaBrowserToolsetConfigsParam:
+//	case *anthropic.BetaComputerToolsetConfigsParam:
+//	case *map[string]anthropic.BetaMCPToolConfigParam:
+//	default:
+//	    fmt.Errorf("not present")
+//	}
+func (u betaToolUnionParamConfigs) AsAny() any { return u.any }
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaToolUnionParamConfigs) GetCloseTab() *BetaBrowserCloseTabConfigParam {
+	switch vt := u.any.(type) {
+	case *BetaBrowserToolsetConfigsParam:
+		return &vt.CloseTab
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaToolUnionParamConfigs) GetFileUpload() *BetaBrowserFileUploadConfigParam {
+	switch vt := u.any.(type) {
+	case *BetaBrowserToolsetConfigsParam:
+		return &vt.FileUpload
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaToolUnionParamConfigs) GetFind() *BetaBrowserFindConfigParam {
+	switch vt := u.any.(type) {
+	case *BetaBrowserToolsetConfigsParam:
+		return &vt.Find
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaToolUnionParamConfigs) GetFormInput() *BetaBrowserFormInputConfigParam {
+	switch vt := u.any.(type) {
+	case *BetaBrowserToolsetConfigsParam:
+		return &vt.FormInput
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaToolUnionParamConfigs) GetGetPageText() *BetaBrowserGetPageTextConfigParam {
+	switch vt := u.any.(type) {
+	case *BetaBrowserToolsetConfigsParam:
+		return &vt.GetPageText
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaToolUnionParamConfigs) GetHover() *BetaBrowserHoverConfigParam {
+	switch vt := u.any.(type) {
+	case *BetaBrowserToolsetConfigsParam:
+		return &vt.Hover
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaToolUnionParamConfigs) GetJavascriptExec() *BetaBrowserJavascriptExecConfigParam {
+	switch vt := u.any.(type) {
+	case *BetaBrowserToolsetConfigsParam:
+		return &vt.JavascriptExec
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaToolUnionParamConfigs) GetListTabs() *BetaBrowserListTabsConfigParam {
+	switch vt := u.any.(type) {
+	case *BetaBrowserToolsetConfigsParam:
+		return &vt.ListTabs
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaToolUnionParamConfigs) GetNavigate() *BetaBrowserNavigateConfigParam {
+	switch vt := u.any.(type) {
+	case *BetaBrowserToolsetConfigsParam:
+		return &vt.Navigate
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaToolUnionParamConfigs) GetNewTab() *BetaBrowserNewTabConfigParam {
+	switch vt := u.any.(type) {
+	case *BetaBrowserToolsetConfigsParam:
+		return &vt.NewTab
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaToolUnionParamConfigs) GetReadConsole() *BetaBrowserReadConsoleConfigParam {
+	switch vt := u.any.(type) {
+	case *BetaBrowserToolsetConfigsParam:
+		return &vt.ReadConsole
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaToolUnionParamConfigs) GetReadNetwork() *BetaBrowserReadNetworkConfigParam {
+	switch vt := u.any.(type) {
+	case *BetaBrowserToolsetConfigsParam:
+		return &vt.ReadNetwork
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaToolUnionParamConfigs) GetReadPage() *BetaBrowserReadPageConfigParam {
+	switch vt := u.any.(type) {
+	case *BetaBrowserToolsetConfigsParam:
+		return &vt.ReadPage
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaToolUnionParamConfigs) GetScrollTo() *BetaBrowserScrollToConfigParam {
+	switch vt := u.any.(type) {
+	case *BetaBrowserToolsetConfigsParam:
+		return &vt.ScrollTo
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaToolUnionParamConfigs) GetSwitchTab() *BetaBrowserSwitchTabConfigParam {
+	switch vt := u.any.(type) {
+	case *BetaBrowserToolsetConfigsParam:
+		return &vt.SwitchTab
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaToolUnionParamConfigs) GetCursorPosition() *BetaComputerCursorPositionConfigParam {
+	switch vt := u.any.(type) {
+	case *BetaComputerToolsetConfigsParam:
+		return &vt.CursorPosition
+	}
+	return nil
+}
+
+// Returns a subunion which exports methods to access subproperties
+//
+// Or use AsAny() to get the underlying value
+func (u betaToolUnionParamConfigs) GetDoubleClick() (res betaToolUnionParamConfigsDoubleClick) {
+	switch vt := u.any.(type) {
+	case *BetaBrowserToolsetConfigsParam:
+		res.any = &vt.DoubleClick
+	case *BetaComputerToolsetConfigsParam:
+		res.any = &vt.DoubleClick
+	}
+	return res
+}
+
+// Can have the runtime types [*BetaBrowserDoubleClickConfigParam],
+// [*BetaComputerDoubleClickConfigParam]
+type betaToolUnionParamConfigsDoubleClick struct{ any }
+
+// Use the following switch statement to get the type of the union:
+//
+//	switch u.AsAny().(type) {
+//	case *anthropic.BetaBrowserDoubleClickConfigParam:
+//	case *anthropic.BetaComputerDoubleClickConfigParam:
+//	default:
+//	    fmt.Errorf("not present")
+//	}
+func (u betaToolUnionParamConfigsDoubleClick) AsAny() any { return u.any }
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaToolUnionParamConfigsDoubleClick) GetDeferLoading() *bool {
+	switch vt := u.any.(type) {
+	case *BetaBrowserDoubleClickConfigParam:
+		return paramutil.AddrIfPresent(vt.DeferLoading)
+	case *BetaComputerDoubleClickConfigParam:
+		return paramutil.AddrIfPresent(vt.DeferLoading)
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaToolUnionParamConfigsDoubleClick) GetEnabled() *bool {
+	switch vt := u.any.(type) {
+	case *BetaBrowserDoubleClickConfigParam:
+		return paramutil.AddrIfPresent(vt.Enabled)
+	case *BetaComputerDoubleClickConfigParam:
+		return paramutil.AddrIfPresent(vt.Enabled)
+	}
+	return nil
+}
+
+// Returns a subunion which exports methods to access subproperties
+//
+// Or use AsAny() to get the underlying value
+func (u betaToolUnionParamConfigs) GetHoldKey() (res betaToolUnionParamConfigsHoldKey) {
+	switch vt := u.any.(type) {
+	case *BetaBrowserToolsetConfigsParam:
+		res.any = &vt.HoldKey
+	case *BetaComputerToolsetConfigsParam:
+		res.any = &vt.HoldKey
+	}
+	return res
+}
+
+// Can have the runtime types [*BetaBrowserHoldKeyConfigParam],
+// [*BetaComputerHoldKeyConfigParam]
+type betaToolUnionParamConfigsHoldKey struct{ any }
+
+// Use the following switch statement to get the type of the union:
+//
+//	switch u.AsAny().(type) {
+//	case *anthropic.BetaBrowserHoldKeyConfigParam:
+//	case *anthropic.BetaComputerHoldKeyConfigParam:
+//	default:
+//	    fmt.Errorf("not present")
+//	}
+func (u betaToolUnionParamConfigsHoldKey) AsAny() any { return u.any }
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaToolUnionParamConfigsHoldKey) GetDeferLoading() *bool {
+	switch vt := u.any.(type) {
+	case *BetaBrowserHoldKeyConfigParam:
+		return paramutil.AddrIfPresent(vt.DeferLoading)
+	case *BetaComputerHoldKeyConfigParam:
+		return paramutil.AddrIfPresent(vt.DeferLoading)
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaToolUnionParamConfigsHoldKey) GetEnabled() *bool {
+	switch vt := u.any.(type) {
+	case *BetaBrowserHoldKeyConfigParam:
+		return paramutil.AddrIfPresent(vt.Enabled)
+	case *BetaComputerHoldKeyConfigParam:
+		return paramutil.AddrIfPresent(vt.Enabled)
+	}
+	return nil
+}
+
+// Returns a subunion which exports methods to access subproperties
+//
+// Or use AsAny() to get the underlying value
+func (u betaToolUnionParamConfigs) GetKey() (res betaToolUnionParamConfigsKey) {
+	switch vt := u.any.(type) {
+	case *BetaBrowserToolsetConfigsParam:
+		res.any = &vt.Key
+	case *BetaComputerToolsetConfigsParam:
+		res.any = &vt.Key
+	}
+	return res
+}
+
+// Can have the runtime types [*BetaBrowserKeyConfigParam],
+// [*BetaComputerKeyConfigParam]
+type betaToolUnionParamConfigsKey struct{ any }
+
+// Use the following switch statement to get the type of the union:
+//
+//	switch u.AsAny().(type) {
+//	case *anthropic.BetaBrowserKeyConfigParam:
+//	case *anthropic.BetaComputerKeyConfigParam:
+//	default:
+//	    fmt.Errorf("not present")
+//	}
+func (u betaToolUnionParamConfigsKey) AsAny() any { return u.any }
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaToolUnionParamConfigsKey) GetDeferLoading() *bool {
+	switch vt := u.any.(type) {
+	case *BetaBrowserKeyConfigParam:
+		return paramutil.AddrIfPresent(vt.DeferLoading)
+	case *BetaComputerKeyConfigParam:
+		return paramutil.AddrIfPresent(vt.DeferLoading)
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaToolUnionParamConfigsKey) GetEnabled() *bool {
+	switch vt := u.any.(type) {
+	case *BetaBrowserKeyConfigParam:
+		return paramutil.AddrIfPresent(vt.Enabled)
+	case *BetaComputerKeyConfigParam:
+		return paramutil.AddrIfPresent(vt.Enabled)
+	}
+	return nil
+}
+
+// Returns a subunion which exports methods to access subproperties
+//
+// Or use AsAny() to get the underlying value
+func (u betaToolUnionParamConfigs) GetLeftClick() (res betaToolUnionParamConfigsLeftClick) {
+	switch vt := u.any.(type) {
+	case *BetaBrowserToolsetConfigsParam:
+		res.any = &vt.LeftClick
+	case *BetaComputerToolsetConfigsParam:
+		res.any = &vt.LeftClick
+	}
+	return res
+}
+
+// Can have the runtime types [*BetaBrowserLeftClickConfigParam],
+// [*BetaComputerLeftClickConfigParam]
+type betaToolUnionParamConfigsLeftClick struct{ any }
+
+// Use the following switch statement to get the type of the union:
+//
+//	switch u.AsAny().(type) {
+//	case *anthropic.BetaBrowserLeftClickConfigParam:
+//	case *anthropic.BetaComputerLeftClickConfigParam:
+//	default:
+//	    fmt.Errorf("not present")
+//	}
+func (u betaToolUnionParamConfigsLeftClick) AsAny() any { return u.any }
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaToolUnionParamConfigsLeftClick) GetDeferLoading() *bool {
+	switch vt := u.any.(type) {
+	case *BetaBrowserLeftClickConfigParam:
+		return paramutil.AddrIfPresent(vt.DeferLoading)
+	case *BetaComputerLeftClickConfigParam:
+		return paramutil.AddrIfPresent(vt.DeferLoading)
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaToolUnionParamConfigsLeftClick) GetEnabled() *bool {
+	switch vt := u.any.(type) {
+	case *BetaBrowserLeftClickConfigParam:
+		return paramutil.AddrIfPresent(vt.Enabled)
+	case *BetaComputerLeftClickConfigParam:
+		return paramutil.AddrIfPresent(vt.Enabled)
+	}
+	return nil
+}
+
+// Returns a subunion which exports methods to access subproperties
+//
+// Or use AsAny() to get the underlying value
+func (u betaToolUnionParamConfigs) GetLeftClickDrag() (res betaToolUnionParamConfigsLeftClickDrag) {
+	switch vt := u.any.(type) {
+	case *BetaBrowserToolsetConfigsParam:
+		res.any = &vt.LeftClickDrag
+	case *BetaComputerToolsetConfigsParam:
+		res.any = &vt.LeftClickDrag
+	}
+	return res
+}
+
+// Can have the runtime types [*BetaBrowserLeftClickDragConfigParam],
+// [*BetaComputerLeftClickDragConfigParam]
+type betaToolUnionParamConfigsLeftClickDrag struct{ any }
+
+// Use the following switch statement to get the type of the union:
+//
+//	switch u.AsAny().(type) {
+//	case *anthropic.BetaBrowserLeftClickDragConfigParam:
+//	case *anthropic.BetaComputerLeftClickDragConfigParam:
+//	default:
+//	    fmt.Errorf("not present")
+//	}
+func (u betaToolUnionParamConfigsLeftClickDrag) AsAny() any { return u.any }
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaToolUnionParamConfigsLeftClickDrag) GetDeferLoading() *bool {
+	switch vt := u.any.(type) {
+	case *BetaBrowserLeftClickDragConfigParam:
+		return paramutil.AddrIfPresent(vt.DeferLoading)
+	case *BetaComputerLeftClickDragConfigParam:
+		return paramutil.AddrIfPresent(vt.DeferLoading)
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaToolUnionParamConfigsLeftClickDrag) GetEnabled() *bool {
+	switch vt := u.any.(type) {
+	case *BetaBrowserLeftClickDragConfigParam:
+		return paramutil.AddrIfPresent(vt.Enabled)
+	case *BetaComputerLeftClickDragConfigParam:
+		return paramutil.AddrIfPresent(vt.Enabled)
+	}
+	return nil
+}
+
+// Returns a subunion which exports methods to access subproperties
+//
+// Or use AsAny() to get the underlying value
+func (u betaToolUnionParamConfigs) GetLeftMouseDown() (res betaToolUnionParamConfigsLeftMouseDown) {
+	switch vt := u.any.(type) {
+	case *BetaBrowserToolsetConfigsParam:
+		res.any = &vt.LeftMouseDown
+	case *BetaComputerToolsetConfigsParam:
+		res.any = &vt.LeftMouseDown
+	}
+	return res
+}
+
+// Can have the runtime types [*BetaBrowserLeftMouseDownConfigParam],
+// [*BetaComputerLeftMouseDownConfigParam]
+type betaToolUnionParamConfigsLeftMouseDown struct{ any }
+
+// Use the following switch statement to get the type of the union:
+//
+//	switch u.AsAny().(type) {
+//	case *anthropic.BetaBrowserLeftMouseDownConfigParam:
+//	case *anthropic.BetaComputerLeftMouseDownConfigParam:
+//	default:
+//	    fmt.Errorf("not present")
+//	}
+func (u betaToolUnionParamConfigsLeftMouseDown) AsAny() any { return u.any }
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaToolUnionParamConfigsLeftMouseDown) GetDeferLoading() *bool {
+	switch vt := u.any.(type) {
+	case *BetaBrowserLeftMouseDownConfigParam:
+		return paramutil.AddrIfPresent(vt.DeferLoading)
+	case *BetaComputerLeftMouseDownConfigParam:
+		return paramutil.AddrIfPresent(vt.DeferLoading)
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaToolUnionParamConfigsLeftMouseDown) GetEnabled() *bool {
+	switch vt := u.any.(type) {
+	case *BetaBrowserLeftMouseDownConfigParam:
+		return paramutil.AddrIfPresent(vt.Enabled)
+	case *BetaComputerLeftMouseDownConfigParam:
+		return paramutil.AddrIfPresent(vt.Enabled)
+	}
+	return nil
+}
+
+// Returns a subunion which exports methods to access subproperties
+//
+// Or use AsAny() to get the underlying value
+func (u betaToolUnionParamConfigs) GetLeftMouseUp() (res betaToolUnionParamConfigsLeftMouseUp) {
+	switch vt := u.any.(type) {
+	case *BetaBrowserToolsetConfigsParam:
+		res.any = &vt.LeftMouseUp
+	case *BetaComputerToolsetConfigsParam:
+		res.any = &vt.LeftMouseUp
+	}
+	return res
+}
+
+// Can have the runtime types [*BetaBrowserLeftMouseUpConfigParam],
+// [*BetaComputerLeftMouseUpConfigParam]
+type betaToolUnionParamConfigsLeftMouseUp struct{ any }
+
+// Use the following switch statement to get the type of the union:
+//
+//	switch u.AsAny().(type) {
+//	case *anthropic.BetaBrowserLeftMouseUpConfigParam:
+//	case *anthropic.BetaComputerLeftMouseUpConfigParam:
+//	default:
+//	    fmt.Errorf("not present")
+//	}
+func (u betaToolUnionParamConfigsLeftMouseUp) AsAny() any { return u.any }
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaToolUnionParamConfigsLeftMouseUp) GetDeferLoading() *bool {
+	switch vt := u.any.(type) {
+	case *BetaBrowserLeftMouseUpConfigParam:
+		return paramutil.AddrIfPresent(vt.DeferLoading)
+	case *BetaComputerLeftMouseUpConfigParam:
+		return paramutil.AddrIfPresent(vt.DeferLoading)
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaToolUnionParamConfigsLeftMouseUp) GetEnabled() *bool {
+	switch vt := u.any.(type) {
+	case *BetaBrowserLeftMouseUpConfigParam:
+		return paramutil.AddrIfPresent(vt.Enabled)
+	case *BetaComputerLeftMouseUpConfigParam:
+		return paramutil.AddrIfPresent(vt.Enabled)
+	}
+	return nil
+}
+
+// Returns a subunion which exports methods to access subproperties
+//
+// Or use AsAny() to get the underlying value
+func (u betaToolUnionParamConfigs) GetMiddleClick() (res betaToolUnionParamConfigsMiddleClick) {
+	switch vt := u.any.(type) {
+	case *BetaBrowserToolsetConfigsParam:
+		res.any = &vt.MiddleClick
+	case *BetaComputerToolsetConfigsParam:
+		res.any = &vt.MiddleClick
+	}
+	return res
+}
+
+// Can have the runtime types [*BetaBrowserMiddleClickConfigParam],
+// [*BetaComputerMiddleClickConfigParam]
+type betaToolUnionParamConfigsMiddleClick struct{ any }
+
+// Use the following switch statement to get the type of the union:
+//
+//	switch u.AsAny().(type) {
+//	case *anthropic.BetaBrowserMiddleClickConfigParam:
+//	case *anthropic.BetaComputerMiddleClickConfigParam:
+//	default:
+//	    fmt.Errorf("not present")
+//	}
+func (u betaToolUnionParamConfigsMiddleClick) AsAny() any { return u.any }
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaToolUnionParamConfigsMiddleClick) GetDeferLoading() *bool {
+	switch vt := u.any.(type) {
+	case *BetaBrowserMiddleClickConfigParam:
+		return paramutil.AddrIfPresent(vt.DeferLoading)
+	case *BetaComputerMiddleClickConfigParam:
+		return paramutil.AddrIfPresent(vt.DeferLoading)
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaToolUnionParamConfigsMiddleClick) GetEnabled() *bool {
+	switch vt := u.any.(type) {
+	case *BetaBrowserMiddleClickConfigParam:
+		return paramutil.AddrIfPresent(vt.Enabled)
+	case *BetaComputerMiddleClickConfigParam:
+		return paramutil.AddrIfPresent(vt.Enabled)
+	}
+	return nil
+}
+
+// Returns a subunion which exports methods to access subproperties
+//
+// Or use AsAny() to get the underlying value
+func (u betaToolUnionParamConfigs) GetMouseMove() (res betaToolUnionParamConfigsMouseMove) {
+	switch vt := u.any.(type) {
+	case *BetaBrowserToolsetConfigsParam:
+		res.any = &vt.MouseMove
+	case *BetaComputerToolsetConfigsParam:
+		res.any = &vt.MouseMove
+	}
+	return res
+}
+
+// Can have the runtime types [*BetaBrowserMouseMoveConfigParam],
+// [*BetaComputerMouseMoveConfigParam]
+type betaToolUnionParamConfigsMouseMove struct{ any }
+
+// Use the following switch statement to get the type of the union:
+//
+//	switch u.AsAny().(type) {
+//	case *anthropic.BetaBrowserMouseMoveConfigParam:
+//	case *anthropic.BetaComputerMouseMoveConfigParam:
+//	default:
+//	    fmt.Errorf("not present")
+//	}
+func (u betaToolUnionParamConfigsMouseMove) AsAny() any { return u.any }
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaToolUnionParamConfigsMouseMove) GetDeferLoading() *bool {
+	switch vt := u.any.(type) {
+	case *BetaBrowserMouseMoveConfigParam:
+		return paramutil.AddrIfPresent(vt.DeferLoading)
+	case *BetaComputerMouseMoveConfigParam:
+		return paramutil.AddrIfPresent(vt.DeferLoading)
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaToolUnionParamConfigsMouseMove) GetEnabled() *bool {
+	switch vt := u.any.(type) {
+	case *BetaBrowserMouseMoveConfigParam:
+		return paramutil.AddrIfPresent(vt.Enabled)
+	case *BetaComputerMouseMoveConfigParam:
+		return paramutil.AddrIfPresent(vt.Enabled)
+	}
+	return nil
+}
+
+// Returns a subunion which exports methods to access subproperties
+//
+// Or use AsAny() to get the underlying value
+func (u betaToolUnionParamConfigs) GetRightClick() (res betaToolUnionParamConfigsRightClick) {
+	switch vt := u.any.(type) {
+	case *BetaBrowserToolsetConfigsParam:
+		res.any = &vt.RightClick
+	case *BetaComputerToolsetConfigsParam:
+		res.any = &vt.RightClick
+	}
+	return res
+}
+
+// Can have the runtime types [*BetaBrowserRightClickConfigParam],
+// [*BetaComputerRightClickConfigParam]
+type betaToolUnionParamConfigsRightClick struct{ any }
+
+// Use the following switch statement to get the type of the union:
+//
+//	switch u.AsAny().(type) {
+//	case *anthropic.BetaBrowserRightClickConfigParam:
+//	case *anthropic.BetaComputerRightClickConfigParam:
+//	default:
+//	    fmt.Errorf("not present")
+//	}
+func (u betaToolUnionParamConfigsRightClick) AsAny() any { return u.any }
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaToolUnionParamConfigsRightClick) GetDeferLoading() *bool {
+	switch vt := u.any.(type) {
+	case *BetaBrowserRightClickConfigParam:
+		return paramutil.AddrIfPresent(vt.DeferLoading)
+	case *BetaComputerRightClickConfigParam:
+		return paramutil.AddrIfPresent(vt.DeferLoading)
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaToolUnionParamConfigsRightClick) GetEnabled() *bool {
+	switch vt := u.any.(type) {
+	case *BetaBrowserRightClickConfigParam:
+		return paramutil.AddrIfPresent(vt.Enabled)
+	case *BetaComputerRightClickConfigParam:
+		return paramutil.AddrIfPresent(vt.Enabled)
+	}
+	return nil
+}
+
+// Returns a subunion which exports methods to access subproperties
+//
+// Or use AsAny() to get the underlying value
+func (u betaToolUnionParamConfigs) GetScreenshot() (res betaToolUnionParamConfigsScreenshot) {
+	switch vt := u.any.(type) {
+	case *BetaBrowserToolsetConfigsParam:
+		res.any = &vt.Screenshot
+	case *BetaComputerToolsetConfigsParam:
+		res.any = &vt.Screenshot
+	}
+	return res
+}
+
+// Can have the runtime types [*BetaBrowserScreenshotConfigParam],
+// [*BetaComputerScreenshotConfigParam]
+type betaToolUnionParamConfigsScreenshot struct{ any }
+
+// Use the following switch statement to get the type of the union:
+//
+//	switch u.AsAny().(type) {
+//	case *anthropic.BetaBrowserScreenshotConfigParam:
+//	case *anthropic.BetaComputerScreenshotConfigParam:
+//	default:
+//	    fmt.Errorf("not present")
+//	}
+func (u betaToolUnionParamConfigsScreenshot) AsAny() any { return u.any }
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaToolUnionParamConfigsScreenshot) GetDeferLoading() *bool {
+	switch vt := u.any.(type) {
+	case *BetaBrowserScreenshotConfigParam:
+		return paramutil.AddrIfPresent(vt.DeferLoading)
+	case *BetaComputerScreenshotConfigParam:
+		return paramutil.AddrIfPresent(vt.DeferLoading)
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaToolUnionParamConfigsScreenshot) GetEnabled() *bool {
+	switch vt := u.any.(type) {
+	case *BetaBrowserScreenshotConfigParam:
+		return paramutil.AddrIfPresent(vt.Enabled)
+	case *BetaComputerScreenshotConfigParam:
+		return paramutil.AddrIfPresent(vt.Enabled)
+	}
+	return nil
+}
+
+// Returns a subunion which exports methods to access subproperties
+//
+// Or use AsAny() to get the underlying value
+func (u betaToolUnionParamConfigs) GetScroll() (res betaToolUnionParamConfigsScroll) {
+	switch vt := u.any.(type) {
+	case *BetaBrowserToolsetConfigsParam:
+		res.any = &vt.Scroll
+	case *BetaComputerToolsetConfigsParam:
+		res.any = &vt.Scroll
+	}
+	return res
+}
+
+// Can have the runtime types [*BetaBrowserScrollConfigParam],
+// [*BetaComputerScrollConfigParam]
+type betaToolUnionParamConfigsScroll struct{ any }
+
+// Use the following switch statement to get the type of the union:
+//
+//	switch u.AsAny().(type) {
+//	case *anthropic.BetaBrowserScrollConfigParam:
+//	case *anthropic.BetaComputerScrollConfigParam:
+//	default:
+//	    fmt.Errorf("not present")
+//	}
+func (u betaToolUnionParamConfigsScroll) AsAny() any { return u.any }
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaToolUnionParamConfigsScroll) GetDeferLoading() *bool {
+	switch vt := u.any.(type) {
+	case *BetaBrowserScrollConfigParam:
+		return paramutil.AddrIfPresent(vt.DeferLoading)
+	case *BetaComputerScrollConfigParam:
+		return paramutil.AddrIfPresent(vt.DeferLoading)
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaToolUnionParamConfigsScroll) GetEnabled() *bool {
+	switch vt := u.any.(type) {
+	case *BetaBrowserScrollConfigParam:
+		return paramutil.AddrIfPresent(vt.Enabled)
+	case *BetaComputerScrollConfigParam:
+		return paramutil.AddrIfPresent(vt.Enabled)
+	}
+	return nil
+}
+
+// Returns a subunion which exports methods to access subproperties
+//
+// Or use AsAny() to get the underlying value
+func (u betaToolUnionParamConfigs) GetTripleClick() (res betaToolUnionParamConfigsTripleClick) {
+	switch vt := u.any.(type) {
+	case *BetaBrowserToolsetConfigsParam:
+		res.any = &vt.TripleClick
+	case *BetaComputerToolsetConfigsParam:
+		res.any = &vt.TripleClick
+	}
+	return res
+}
+
+// Can have the runtime types [*BetaBrowserTripleClickConfigParam],
+// [*BetaComputerTripleClickConfigParam]
+type betaToolUnionParamConfigsTripleClick struct{ any }
+
+// Use the following switch statement to get the type of the union:
+//
+//	switch u.AsAny().(type) {
+//	case *anthropic.BetaBrowserTripleClickConfigParam:
+//	case *anthropic.BetaComputerTripleClickConfigParam:
+//	default:
+//	    fmt.Errorf("not present")
+//	}
+func (u betaToolUnionParamConfigsTripleClick) AsAny() any { return u.any }
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaToolUnionParamConfigsTripleClick) GetDeferLoading() *bool {
+	switch vt := u.any.(type) {
+	case *BetaBrowserTripleClickConfigParam:
+		return paramutil.AddrIfPresent(vt.DeferLoading)
+	case *BetaComputerTripleClickConfigParam:
+		return paramutil.AddrIfPresent(vt.DeferLoading)
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaToolUnionParamConfigsTripleClick) GetEnabled() *bool {
+	switch vt := u.any.(type) {
+	case *BetaBrowserTripleClickConfigParam:
+		return paramutil.AddrIfPresent(vt.Enabled)
+	case *BetaComputerTripleClickConfigParam:
+		return paramutil.AddrIfPresent(vt.Enabled)
+	}
+	return nil
+}
+
+// Returns a subunion which exports methods to access subproperties
+//
+// Or use AsAny() to get the underlying value
+func (u betaToolUnionParamConfigs) GetType() (res betaToolUnionParamConfigsType) {
+	switch vt := u.any.(type) {
+	case *BetaBrowserToolsetConfigsParam:
+		res.any = &vt.Type
+	case *BetaComputerToolsetConfigsParam:
+		res.any = &vt.Type
+	}
+	return res
+}
+
+// Can have the runtime types [*BetaBrowserTypeConfigParam],
+// [*BetaComputerTypeConfigParam]
+type betaToolUnionParamConfigsType struct{ any }
+
+// Use the following switch statement to get the type of the union:
+//
+//	switch u.AsAny().(type) {
+//	case *anthropic.BetaBrowserTypeConfigParam:
+//	case *anthropic.BetaComputerTypeConfigParam:
+//	default:
+//	    fmt.Errorf("not present")
+//	}
+func (u betaToolUnionParamConfigsType) AsAny() any { return u.any }
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaToolUnionParamConfigsType) GetDeferLoading() *bool {
+	switch vt := u.any.(type) {
+	case *BetaBrowserTypeConfigParam:
+		return paramutil.AddrIfPresent(vt.DeferLoading)
+	case *BetaComputerTypeConfigParam:
+		return paramutil.AddrIfPresent(vt.DeferLoading)
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaToolUnionParamConfigsType) GetEnabled() *bool {
+	switch vt := u.any.(type) {
+	case *BetaBrowserTypeConfigParam:
+		return paramutil.AddrIfPresent(vt.Enabled)
+	case *BetaComputerTypeConfigParam:
+		return paramutil.AddrIfPresent(vt.Enabled)
+	}
+	return nil
+}
+
+// Returns a subunion which exports methods to access subproperties
+//
+// Or use AsAny() to get the underlying value
+func (u betaToolUnionParamConfigs) GetWait() (res betaToolUnionParamConfigsWait) {
+	switch vt := u.any.(type) {
+	case *BetaBrowserToolsetConfigsParam:
+		res.any = &vt.Wait
+	case *BetaComputerToolsetConfigsParam:
+		res.any = &vt.Wait
+	}
+	return res
+}
+
+// Can have the runtime types [*BetaBrowserWaitConfigParam],
+// [*BetaComputerWaitConfigParam]
+type betaToolUnionParamConfigsWait struct{ any }
+
+// Use the following switch statement to get the type of the union:
+//
+//	switch u.AsAny().(type) {
+//	case *anthropic.BetaBrowserWaitConfigParam:
+//	case *anthropic.BetaComputerWaitConfigParam:
+//	default:
+//	    fmt.Errorf("not present")
+//	}
+func (u betaToolUnionParamConfigsWait) AsAny() any { return u.any }
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaToolUnionParamConfigsWait) GetDeferLoading() *bool {
+	switch vt := u.any.(type) {
+	case *BetaBrowserWaitConfigParam:
+		return paramutil.AddrIfPresent(vt.DeferLoading)
+	case *BetaComputerWaitConfigParam:
+		return paramutil.AddrIfPresent(vt.DeferLoading)
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaToolUnionParamConfigsWait) GetEnabled() *bool {
+	switch vt := u.any.(type) {
+	case *BetaBrowserWaitConfigParam:
+		return paramutil.AddrIfPresent(vt.Enabled)
+	case *BetaComputerWaitConfigParam:
+		return paramutil.AddrIfPresent(vt.Enabled)
+	}
+	return nil
+}
+
+// Returns a subunion which exports methods to access subproperties
+//
+// Or use AsAny() to get the underlying value
+func (u betaToolUnionParamConfigs) GetZoom() (res betaToolUnionParamConfigsZoom) {
+	switch vt := u.any.(type) {
+	case *BetaBrowserToolsetConfigsParam:
+		res.any = &vt.Zoom
+	case *BetaComputerToolsetConfigsParam:
+		res.any = &vt.Zoom
+	}
+	return res
+}
+
+// Can have the runtime types [*BetaBrowserZoomConfigParam],
+// [*BetaComputerZoomConfigParam]
+type betaToolUnionParamConfigsZoom struct{ any }
+
+// Use the following switch statement to get the type of the union:
+//
+//	switch u.AsAny().(type) {
+//	case *anthropic.BetaBrowserZoomConfigParam:
+//	case *anthropic.BetaComputerZoomConfigParam:
+//	default:
+//	    fmt.Errorf("not present")
+//	}
+func (u betaToolUnionParamConfigsZoom) AsAny() any { return u.any }
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaToolUnionParamConfigsZoom) GetDeferLoading() *bool {
+	switch vt := u.any.(type) {
+	case *BetaBrowserZoomConfigParam:
+		return paramutil.AddrIfPresent(vt.DeferLoading)
+	case *BetaComputerZoomConfigParam:
+		return paramutil.AddrIfPresent(vt.DeferLoading)
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaToolUnionParamConfigsZoom) GetEnabled() *bool {
+	switch vt := u.any.(type) {
+	case *BetaBrowserZoomConfigParam:
+		return paramutil.AddrIfPresent(vt.Enabled)
+	case *BetaComputerZoomConfigParam:
+		return paramutil.AddrIfPresent(vt.Enabled)
+	}
+	return nil
+}
+
 // Returns a pointer to the underlying variant's AllowedDomains property, if
 // present.
 func (u BetaToolUnionParam) GetAllowedDomains() []string {
@@ -9310,6 +22511,12 @@ func (u BetaToolUnionParam) GetAllowedDomains() []string {
 	} else if vt := u.OfWebSearchTool20260209; vt != nil {
 		return vt.AllowedDomains
 	} else if vt := u.OfWebFetchTool20260209; vt != nil {
+		return vt.AllowedDomains
+	} else if vt := u.OfWebFetchTool20260309; vt != nil {
+		return vt.AllowedDomains
+	} else if vt := u.OfWebSearchTool20260318; vt != nil {
+		return vt.AllowedDomains
+	} else if vt := u.OfWebFetchTool20260318; vt != nil {
 		return vt.AllowedDomains
 	}
 	return nil
@@ -9326,6 +22533,12 @@ func (u BetaToolUnionParam) GetBlockedDomains() []string {
 		return vt.BlockedDomains
 	} else if vt := u.OfWebFetchTool20260209; vt != nil {
 		return vt.BlockedDomains
+	} else if vt := u.OfWebFetchTool20260309; vt != nil {
+		return vt.BlockedDomains
+	} else if vt := u.OfWebSearchTool20260318; vt != nil {
+		return vt.BlockedDomains
+	} else if vt := u.OfWebFetchTool20260318; vt != nil {
+		return vt.BlockedDomains
 	}
 	return nil
 }
@@ -9335,6 +22548,8 @@ func (u BetaToolUnionParam) GetUserLocation() *BetaUserLocationParam {
 	if vt := u.OfWebSearchTool20250305; vt != nil {
 		return &vt.UserLocation
 	} else if vt := u.OfWebSearchTool20260209; vt != nil {
+		return &vt.UserLocation
+	} else if vt := u.OfWebSearchTool20260318; vt != nil {
 		return &vt.UserLocation
 	}
 	return nil
@@ -9346,17 +22561,36 @@ func (u BetaToolUnionParam) GetCitations() *BetaCitationsConfigParam {
 		return &vt.Citations
 	} else if vt := u.OfWebFetchTool20260209; vt != nil {
 		return &vt.Citations
+	} else if vt := u.OfWebFetchTool20260309; vt != nil {
+		return &vt.Citations
+	} else if vt := u.OfWebFetchTool20260318; vt != nil {
+		return &vt.Citations
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's URLSources property, if present.
+func (u BetaToolUnionParam) GetURLSources() *BetaWebFetchURLSourcesParam {
+	if vt := u.OfWebFetchTool20250910; vt != nil {
+		return &vt.URLSources
+	} else if vt := u.OfWebFetchTool20260209; vt != nil {
+		return &vt.URLSources
+	} else if vt := u.OfWebFetchTool20260309; vt != nil {
+		return &vt.URLSources
+	} else if vt := u.OfWebFetchTool20260318; vt != nil {
+		return &vt.URLSources
 	}
 	return nil
 }
 
 type BetaToolUseBlock struct {
-	ID    string           `json:"id,required"`
-	Input any              `json:"input,required"`
-	Name  string           `json:"name,required"`
-	Type  constant.ToolUse `json:"type,required"`
-	// Tool invocation directly from the model.
+	ID     string                      `json:"id" api:"required"`
+	Input  any                         `json:"input" api:"required"`
+	Name   string                      `json:"name" api:"required"`
+	Type   constant.ToolUse            `json:"type" default:"tool_use"`
 	Caller BetaToolUseBlockCallerUnion `json:"caller"`
+	// For a toolset member tool_use, the toolset family.
+	ToolsetName string `json:"toolset_name" api:"nullable"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		ID          respjson.Field
@@ -9364,6 +22598,7 @@ type BetaToolUseBlock struct {
 		Name        respjson.Field
 		Type        respjson.Field
 		Caller      respjson.Field
+		ToolsetName respjson.Field
 		ExtraFields map[string]respjson.Field
 		raw         string
 	} `json:"-"`
@@ -9448,15 +22683,16 @@ func (r *BetaToolUseBlockCallerUnion) UnmarshalJSON(data []byte) error {
 
 // The properties ID, Input, Name, Type are required.
 type BetaToolUseBlockParam struct {
-	ID    string `json:"id,required"`
-	Input any    `json:"input,omitzero,required"`
-	Name  string `json:"name,required"`
+	ID    string `json:"id" api:"required"`
+	Input any    `json:"input,omitzero" api:"required"`
+	Name  string `json:"name" api:"required"`
+	// For a toolset member tool_use, the toolset family this member belongs to.
+	ToolsetName param.Opt[string] `json:"toolset_name,omitzero"`
 	// Create a cache control breakpoint at this content block.
-	CacheControl BetaCacheControlEphemeralParam `json:"cache_control,omitzero"`
-	// Tool invocation directly from the model.
-	Caller BetaToolUseBlockParamCallerUnion `json:"caller,omitzero"`
+	CacheControl BetaCacheControlEphemeralParam   `json:"cache_control,omitzero"`
+	Caller       BetaToolUseBlockParamCallerUnion `json:"caller,omitzero"`
 	// This field can be elided, and will marshal its zero value as "tool_use".
-	Type constant.ToolUse `json:"type,required"`
+	Type constant.ToolUse `json:"type" default:"tool_use"`
 	paramObj
 }
 
@@ -9499,11 +22735,11 @@ func (u *BetaToolUseBlockParamCallerUnion) asAny() any {
 // Returns a pointer to the underlying variant's property, if present.
 func (u BetaToolUseBlockParamCallerUnion) GetType() *string {
 	if vt := u.OfDirect; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfCodeExecution20250825; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfCodeExecution20260120; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	}
 	return nil
 }
@@ -9527,11 +22763,81 @@ func init() {
 	)
 }
 
+// BetaToolUseCallerUnion contains all possible properties and values from
+// [BetaDirectCaller], [BetaServerToolCaller], [BetaServerToolCaller20260120].
+//
+// Use the [BetaToolUseCallerUnion.AsAny] method to switch on the variant.
+//
+// Use the methods beginning with 'As' to cast the union to one of its variants.
+type BetaToolUseCallerUnion struct {
+	// Any of "direct", "code_execution_20250825", "code_execution_20260120".
+	Type   string `json:"type"`
+	ToolID string `json:"tool_id"`
+	JSON   struct {
+		Type   respjson.Field
+		ToolID respjson.Field
+		raw    string
+	} `json:"-"`
+}
+
+// anyBetaToolUseCaller is implemented by each variant of [BetaToolUseCallerUnion]
+// to add type safety for the return type of [BetaToolUseCallerUnion.AsAny]
+type anyBetaToolUseCaller interface {
+	implBetaToolUseCallerUnion()
+}
+
+func (BetaDirectCaller) implBetaToolUseCallerUnion()             {}
+func (BetaServerToolCaller) implBetaToolUseCallerUnion()         {}
+func (BetaServerToolCaller20260120) implBetaToolUseCallerUnion() {}
+
+// Use the following switch statement to find the correct variant
+//
+//	switch variant := BetaToolUseCallerUnion.AsAny().(type) {
+//	case anthropic.BetaDirectCaller:
+//	case anthropic.BetaServerToolCaller:
+//	case anthropic.BetaServerToolCaller20260120:
+//	default:
+//	  fmt.Errorf("no variant present")
+//	}
+func (u BetaToolUseCallerUnion) AsAny() anyBetaToolUseCaller {
+	switch u.Type {
+	case "direct":
+		return u.AsDirect()
+	case "code_execution_20250825":
+		return u.AsCodeExecution20250825()
+	case "code_execution_20260120":
+		return u.AsCodeExecution20260120()
+	}
+	return nil
+}
+
+func (u BetaToolUseCallerUnion) AsDirect() (v BetaDirectCaller) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaToolUseCallerUnion) AsCodeExecution20250825() (v BetaServerToolCaller) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaToolUseCallerUnion) AsCodeExecution20260120() (v BetaServerToolCaller20260120) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+// Returns the unmodified JSON received from the API
+func (u BetaToolUseCallerUnion) RawJSON() string { return u.JSON.raw }
+
+func (r *BetaToolUseCallerUnion) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
 // The properties Type, Value are required.
 type BetaToolUsesKeepParam struct {
-	Value int64 `json:"value,required"`
+	Value int64 `json:"value" api:"required"`
 	// This field can be elided, and will marshal its zero value as "tool_uses".
-	Type constant.ToolUses `json:"type,required"`
+	Type constant.ToolUses `json:"type" default:"tool_uses"`
 	paramObj
 }
 
@@ -9545,9 +22851,9 @@ func (r *BetaToolUsesKeepParam) UnmarshalJSON(data []byte) error {
 
 // The properties Type, Value are required.
 type BetaToolUsesTriggerParam struct {
-	Value int64 `json:"value,required"`
+	Value int64 `json:"value" api:"required"`
 	// This field can be elided, and will marshal its zero value as "tool_uses".
-	Type constant.ToolUses `json:"type,required"`
+	Type constant.ToolUses `json:"type" default:"tool_uses"`
 	paramObj
 }
 
@@ -9559,11 +22865,231 @@ func (r *BetaToolUsesTriggerParam) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
+// BetaToolsetToolUseBlockUnion contains all possible properties and values from
+// [BetaBrowserToolUseBlockUnion], [BetaComputerToolUseBlockUnion],
+// [BetaToolUseBlock].
+//
+// Use the methods beginning with 'As' to cast the union to one of its variants.
+type BetaToolsetToolUseBlockUnion struct {
+	ID string `json:"id"`
+	// This field is a union of [BetaBrowserNavigateInput], [BetaBrowserListTabsInput],
+	// [BetaBrowserNewTabInput], [BetaBrowserSwitchTabInput],
+	// [BetaBrowserCloseTabInput], [BetaBrowserReadPageInput],
+	// [BetaBrowserGetPageTextInput], [BetaBrowserReadConsoleInput],
+	// [BetaBrowserReadNetworkInput], [BetaBrowserFindInput],
+	// [BetaBrowserFormInputInput], [BetaBrowserFileUploadInput],
+	// [BetaBrowserScrollToInput], [BetaBrowserScreenshotInput],
+	// [BetaBrowserZoomInput], [BetaBrowserLeftClickInput],
+	// [BetaBrowserRightClickInput], [BetaBrowserMiddleClickInput],
+	// [BetaBrowserDoubleClickInput], [BetaBrowserTripleClickInput],
+	// [BetaBrowserHoverInput], [BetaBrowserLeftClickDragInput],
+	// [BetaBrowserLeftMouseDownInput], [BetaBrowserLeftMouseUpInput],
+	// [BetaBrowserMouseMoveInput], [BetaBrowserScrollInput], [BetaBrowserTypeInput],
+	// [BetaBrowserKeyInput], [BetaBrowserHoldKeyInput], [BetaBrowserWaitInput],
+	// [BetaBrowserJavascriptExecInput], [BetaComputerKeyInput],
+	// [BetaComputerHoldKeyInput], [BetaComputerTypeInput],
+	// [BetaComputerCursorPositionInput], [BetaComputerMouseMoveInput],
+	// [BetaComputerLeftMouseDownInput], [BetaComputerLeftMouseUpInput],
+	// [BetaComputerLeftClickInput], [BetaComputerLeftClickDragInput],
+	// [BetaComputerRightClickInput], [BetaComputerMiddleClickInput],
+	// [BetaComputerDoubleClickInput], [BetaComputerTripleClickInput],
+	// [BetaComputerScrollInput], [BetaComputerWaitInput],
+	// [BetaComputerScreenshotInput], [BetaComputerZoomInput], [map[string]any]
+	Input       BetaToolsetToolUseBlockUnionInput `json:"input"`
+	Name        string                            `json:"name"`
+	ToolsetName string                            `json:"toolset_name"`
+	// This field is from variant [BetaBrowserToolUseBlockUnion].
+	Type constant.ToolUse `json:"type"`
+	// This field is a union of [BetaToolUseCallerUnion], [BetaToolUseBlockCallerUnion]
+	Caller BetaToolsetToolUseBlockUnionCaller `json:"caller"`
+	JSON   struct {
+		ID          respjson.Field
+		Input       respjson.Field
+		Name        respjson.Field
+		ToolsetName respjson.Field
+		Type        respjson.Field
+		Caller      respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+func (u BetaToolsetToolUseBlockUnion) AsResponseBrowserToolUseBlock() (v BetaBrowserToolUseBlockUnion) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaToolsetToolUseBlockUnion) AsResponseComputerToolUseBlock() (v BetaComputerToolUseBlockUnion) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaToolsetToolUseBlockUnion) AsResponseToolUseBlock() (v BetaToolUseBlock) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+// Returns the unmodified JSON received from the API
+func (u BetaToolsetToolUseBlockUnion) RawJSON() string { return u.JSON.raw }
+
+func (r *BetaToolsetToolUseBlockUnion) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// BetaToolsetToolUseBlockUnionInput is an implicit subunion of
+// [BetaToolsetToolUseBlockUnion]. BetaToolsetToolUseBlockUnionInput provides
+// convenient access to the sub-properties of the union.
+//
+// For type safety it is recommended to directly use a variant of the
+// [BetaToolsetToolUseBlockUnion].
+//
+// If the underlying value is not a json object, one of the following properties
+// will be valid: OfBetaToolUseBlockInput]
+type BetaToolsetToolUseBlockUnionInput struct {
+	// This field will be present if the value is a [any] instead of an object.
+	OfBetaToolUseBlockInput any `json:",inline"`
+	// This field is from variant [BetaBrowserNavigateInput].
+	URL   string `json:"url"`
+	TabID string `json:"tab_id"`
+	// This field is from variant [BetaBrowserReadPageInput].
+	Depth int64 `json:"depth"`
+	// This field is from variant [BetaBrowserReadPageInput].
+	Filter BetaBrowserReadPageFilter `json:"filter"`
+	// This field is from variant [BetaBrowserReadPageInput].
+	Ref string `json:"ref"`
+	// This field is from variant [BetaBrowserFindInput].
+	Query string `json:"query"`
+	// This field is a union of [BetaBrowserRefTarget], [BetaBrowserClickTargetUnion],
+	// [BetaBrowserCoordinateTarget]
+	Target BetaToolsetToolUseBlockUnionInputTarget `json:"target"`
+	// This field is from variant [BetaBrowserFormInputInput].
+	Value BetaBrowserFormInputValueUnion `json:"value"`
+	// This field is from variant [BetaBrowserFileUploadInput].
+	DocumentIDs []string `json:"document_ids"`
+	// This field is from variant [BetaBrowserFileUploadInput].
+	Paths     []string `json:"paths"`
+	Region    []int64  `json:"region"`
+	Modifiers string   `json:"modifiers"`
+	// This field is from variant [BetaBrowserLeftClickDragInput].
+	From            BetaBrowserCoordinateTarget `json:"from"`
+	ScrollDirection string                      `json:"scroll_direction"`
+	ScrollAmount    int64                       `json:"scroll_amount"`
+	Text            string                      `json:"text"`
+	Repeat          int64                       `json:"repeat"`
+	// This field is a union of [float64], [float64], [int64], [int64]
+	Duration   BetaToolsetToolUseBlockUnionInputDuration `json:"duration"`
+	Coordinate []int64                                   `json:"coordinate"`
+	// This field is from variant [BetaComputerLeftClickDragInput].
+	StartCoordinate []int64 `json:"start_coordinate"`
+	JSON            struct {
+		OfBetaToolUseBlockInput respjson.Field
+		URL                     respjson.Field
+		TabID                   respjson.Field
+		Depth                   respjson.Field
+		Filter                  respjson.Field
+		Ref                     respjson.Field
+		Query                   respjson.Field
+		Target                  respjson.Field
+		Value                   respjson.Field
+		DocumentIDs             respjson.Field
+		Paths                   respjson.Field
+		Region                  respjson.Field
+		Modifiers               respjson.Field
+		From                    respjson.Field
+		ScrollDirection         respjson.Field
+		ScrollAmount            respjson.Field
+		Text                    respjson.Field
+		Repeat                  respjson.Field
+		Duration                respjson.Field
+		Coordinate              respjson.Field
+		StartCoordinate         respjson.Field
+		raw                     string
+	} `json:"-"`
+}
+
+func (r *BetaToolsetToolUseBlockUnionInput) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// BetaToolsetToolUseBlockUnionInputTarget is an implicit subunion of
+// [BetaToolsetToolUseBlockUnion]. BetaToolsetToolUseBlockUnionInputTarget provides
+// convenient access to the sub-properties of the union.
+//
+// For type safety it is recommended to directly use a variant of the
+// [BetaToolsetToolUseBlockUnion].
+type BetaToolsetToolUseBlockUnionInputTarget struct {
+	// This field is from variant [BetaBrowserRefTarget],
+	// [BetaBrowserClickTargetUnion].
+	Ref  string `json:"ref"`
+	Type string `json:"type"`
+	// This field is from variant [BetaBrowserClickTargetUnion],
+	// [BetaBrowserCoordinateTarget].
+	X int64 `json:"x"`
+	// This field is from variant [BetaBrowserClickTargetUnion],
+	// [BetaBrowserCoordinateTarget].
+	Y    int64 `json:"y"`
+	JSON struct {
+		Ref  respjson.Field
+		Type respjson.Field
+		X    respjson.Field
+		Y    respjson.Field
+		raw  string
+	} `json:"-"`
+}
+
+func (r *BetaToolsetToolUseBlockUnionInputTarget) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// BetaToolsetToolUseBlockUnionInputDuration is an implicit subunion of
+// [BetaToolsetToolUseBlockUnion]. BetaToolsetToolUseBlockUnionInputDuration
+// provides convenient access to the sub-properties of the union.
+//
+// For type safety it is recommended to directly use a variant of the
+// [BetaToolsetToolUseBlockUnion].
+//
+// If the underlying value is not a json object, one of the following properties
+// will be valid: OfFloat OfInt]
+type BetaToolsetToolUseBlockUnionInputDuration struct {
+	// This field will be present if the value is a [float64] instead of an object.
+	OfFloat float64 `json:",inline"`
+	// This field will be present if the value is a [int64] instead of an object.
+	OfInt int64 `json:",inline"`
+	JSON  struct {
+		OfFloat respjson.Field
+		OfInt   respjson.Field
+		raw     string
+	} `json:"-"`
+}
+
+func (r *BetaToolsetToolUseBlockUnionInputDuration) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// BetaToolsetToolUseBlockUnionCaller is an implicit subunion of
+// [BetaToolsetToolUseBlockUnion]. BetaToolsetToolUseBlockUnionCaller provides
+// convenient access to the sub-properties of the union.
+//
+// For type safety it is recommended to directly use a variant of the
+// [BetaToolsetToolUseBlockUnion].
+type BetaToolsetToolUseBlockUnionCaller struct {
+	Type   string `json:"type"`
+	ToolID string `json:"tool_id"`
+	JSON   struct {
+		Type   respjson.Field
+		ToolID respjson.Field
+		raw    string
+	} `json:"-"`
+}
+
+func (r *BetaToolsetToolUseBlockUnionCaller) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
 // The properties Type, URL are required.
 type BetaURLImageSourceParam struct {
-	URL string `json:"url,required"`
+	URL string `json:"url" api:"required"`
 	// This field can be elided, and will marshal its zero value as "url".
-	Type constant.URL `json:"type,required"`
+	Type constant.URL `json:"type" default:"url"`
 	paramObj
 }
 
@@ -9577,9 +23103,9 @@ func (r *BetaURLImageSourceParam) UnmarshalJSON(data []byte) error {
 
 // The properties Type, URL are required.
 type BetaURLPDFSourceParam struct {
-	URL string `json:"url,required"`
+	URL string `json:"url" api:"required"`
 	// This field can be elided, and will marshal its zero value as "url".
-	Type constant.URL `json:"type,required"`
+	Type constant.URL `json:"type" default:"url"`
 	paramObj
 }
 
@@ -9593,45 +23119,73 @@ func (r *BetaURLPDFSourceParam) UnmarshalJSON(data []byte) error {
 
 type BetaUsage struct {
 	// Breakdown of cached tokens by TTL
-	CacheCreation BetaCacheCreation `json:"cache_creation,required"`
+	CacheCreation BetaCacheCreation `json:"cache_creation" api:"required"`
 	// The number of input tokens used to create the cache entry.
-	CacheCreationInputTokens int64 `json:"cache_creation_input_tokens,required"`
+	CacheCreationInputTokens int64 `json:"cache_creation_input_tokens" api:"required"`
 	// The number of input tokens read from the cache.
-	CacheReadInputTokens int64 `json:"cache_read_input_tokens,required"`
+	CacheReadInputTokens int64 `json:"cache_read_input_tokens" api:"required"`
+	// Outcome of the `fallback_credit_token` presented on this request.
+	//
+	// Present on every response to a non-batch request that carried a
+	// `fallback_credit_token`, in either redemption mode; absent otherwise (batch
+	// items accept and ignore the token and carry no outcome object).
+	FallbackCredit BetaFallbackCreditUsage `json:"fallback_credit" api:"required"`
 	// The geographic region where inference was performed for this request.
-	InferenceGeo string `json:"inference_geo,required"`
+	InferenceGeo string `json:"inference_geo" api:"required"`
 	// The number of input tokens which were used.
-	InputTokens int64 `json:"input_tokens,required"`
+	InputTokens int64 `json:"input_tokens" api:"required"`
 	// Per-iteration token usage breakdown.
 	//
 	// Each entry represents one sampling iteration, with its own input/output token
-	// counts and cache statistics. This allows you to:
+	// counts and cache statistics, discriminated by `type`. For `message` entries
+	// (model sampling iterations, such as the turns of a server-side tool use loop),
+	// this allows you to:
 	//
-	// - Determine which iterations exceeded long context thresholds (>=200k tokens)
-	// - Calculate the true context window size from the last iteration
+	// - Calculate the context window size from the last `message` entry
 	// - Understand token accumulation across server-side tool use loops
-	Iterations BetaIterationsUsage `json:"iterations,required"`
+	//
+	// A `compaction` entry reports the token usage of the compaction operation itself
+	// — the server-side request that summarizes the context being closed — NOT the
+	// size of the context that was compacted away, and its token counts can be much
+	// smaller than that closed context (for example, a compaction that closes a
+	// ~200k-token context can report only a few thousand tokens). Do not derive the
+	// context window size from a `compaction` entry, even when it is the last entry. A
+	// `compaction` entry's tokens are not included in the top-level `usage` fields.
+	// When an input-token trigger is in effect (the default — 150,000 tokens unless
+	// configured otherwise), each `compaction` entry closes a context that had reached
+	// at least that threshold, though the context can exceed it by the final
+	// iteration's output and tool results.
+	Iterations BetaIterationsUsage `json:"iterations" api:"required"`
 	// The number of output tokens which were used.
-	OutputTokens int64 `json:"output_tokens,required"`
+	OutputTokens int64 `json:"output_tokens" api:"required"`
+	// Breakdown of output tokens by category.
+	//
+	// `output_tokens` remains the inclusive, authoritative total used for billing.
+	// This object provides a read-only decomposition for observability — for example,
+	// how many of the billed output tokens were spent on internal reasoning that may
+	// have been summarized before being returned to you.
+	OutputTokensDetails BetaOutputTokensDetails `json:"output_tokens_details" api:"required"`
 	// The number of server tool requests.
-	ServerToolUse BetaServerToolUsage `json:"server_tool_use,required"`
+	ServerToolUse BetaServerToolUsage `json:"server_tool_use" api:"required"`
 	// If the request used the priority, standard, or batch tier.
 	//
 	// Any of "standard", "priority", "batch".
-	ServiceTier BetaUsageServiceTier `json:"service_tier,required"`
+	ServiceTier BetaUsageServiceTier `json:"service_tier" api:"required"`
 	// The inference speed mode used for this request.
 	//
 	// Any of "standard", "fast".
-	Speed BetaUsageSpeed `json:"speed,required"`
+	Speed BetaUsageSpeed `json:"speed" api:"required"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		CacheCreation            respjson.Field
 		CacheCreationInputTokens respjson.Field
 		CacheReadInputTokens     respjson.Field
+		FallbackCredit           respjson.Field
 		InferenceGeo             respjson.Field
 		InputTokens              respjson.Field
 		Iterations               respjson.Field
 		OutputTokens             respjson.Field
+		OutputTokensDetails      respjson.Field
 		ServerToolUse            respjson.Field
 		ServiceTier              respjson.Field
 		Speed                    respjson.Field
@@ -9663,6 +23217,45 @@ const (
 	BetaUsageSpeedFast     BetaUsageSpeed = "fast"
 )
 
+type BetaUserLocation struct {
+	Type constant.Approximate `json:"type" default:"approximate"`
+	// The city of the user.
+	City string `json:"city" api:"nullable"`
+	// The two letter
+	// [ISO country code](https://en.wikipedia.org/wiki/ISO_3166-1_alpha-2) of the
+	// user.
+	Country string `json:"country" api:"nullable"`
+	// The region of the user.
+	Region string `json:"region" api:"nullable"`
+	// The [IANA timezone](https://nodatime.org/TimeZones) of the user.
+	Timezone string `json:"timezone" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Type        respjson.Field
+		City        respjson.Field
+		Country     respjson.Field
+		Region      respjson.Field
+		Timezone    respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaUserLocation) RawJSON() string { return r.JSON.raw }
+func (r *BetaUserLocation) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaUserLocation to a BetaUserLocationParam.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaUserLocationParam.Overrides()
+func (r BetaUserLocation) ToParam() BetaUserLocationParam {
+	return param.Override[BetaUserLocationParam](json.RawMessage(r.RawJSON()))
+}
+
 // The property Type is required.
 type BetaUserLocationParam struct {
 	// The city of the user.
@@ -9676,7 +23269,7 @@ type BetaUserLocationParam struct {
 	// The [IANA timezone](https://nodatime.org/TimeZones) of the user.
 	Timezone param.Opt[string] `json:"timezone,omitzero"`
 	// This field can be elided, and will marshal its zero value as "approximate".
-	Type constant.Approximate `json:"type,required"`
+	Type constant.Approximate `json:"type" default:"approximate"`
 	paramObj
 }
 
@@ -9689,12 +23282,12 @@ func (r *BetaUserLocationParam) UnmarshalJSON(data []byte) error {
 }
 
 type BetaWebFetchBlock struct {
-	Content BetaDocumentBlock `json:"content,required"`
+	Content BetaDocumentBlock `json:"content" api:"required"`
 	// ISO 8601 timestamp when the content was retrieved
-	RetrievedAt string                  `json:"retrieved_at,required"`
-	Type        constant.WebFetchResult `json:"type,required"`
+	RetrievedAt string                  `json:"retrieved_at" api:"required"`
+	Type        constant.WebFetchResult `json:"type" default:"web_fetch_result"`
 	// Fetched content URL
-	URL string `json:"url,required"`
+	URL string `json:"url" api:"required"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		Content     respjson.Field
@@ -9714,13 +23307,13 @@ func (r *BetaWebFetchBlock) UnmarshalJSON(data []byte) error {
 
 // The properties Content, Type, URL are required.
 type BetaWebFetchBlockParam struct {
-	Content BetaRequestDocumentBlockParam `json:"content,omitzero,required"`
+	Content BetaRequestDocumentBlockParam `json:"content,omitzero" api:"required"`
 	// Fetched content URL
-	URL string `json:"url,required"`
+	URL string `json:"url" api:"required"`
 	// ISO 8601 timestamp when the content was retrieved
 	RetrievedAt param.Opt[string] `json:"retrieved_at,omitzero"`
 	// This field can be elided, and will marshal its zero value as "web_fetch_result".
-	Type constant.WebFetchResult `json:"type,required"`
+	Type constant.WebFetchResult `json:"type" default:"web_fetch_result"`
 	paramObj
 }
 
@@ -9730,6 +23323,72 @@ func (r BetaWebFetchBlockParam) MarshalJSON() (data []byte, err error) {
 }
 func (r *BetaWebFetchBlockParam) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaWebFetchTool20250910 struct {
+	// Name of the tool.
+	//
+	// This is how the tool will be called by the model and in `tool_use` blocks.
+	Name constant.WebFetch         `json:"name" default:"web_fetch"`
+	Type constant.WebFetch20250910 `json:"type" default:"web_fetch_20250910"`
+	// Any of "direct", "code_execution_20250825", "code_execution_20260120",
+	// "code_execution_20260521".
+	AllowedCallers []string `json:"allowed_callers"`
+	// List of domains to allow fetching from
+	AllowedDomains []string `json:"allowed_domains" api:"nullable"`
+	// List of domains to block fetching from
+	BlockedDomains []string `json:"blocked_domains" api:"nullable"`
+	// Create a cache control breakpoint at this content block.
+	CacheControl BetaCacheControlEphemeral `json:"cache_control" api:"nullable"`
+	// Citations configuration for fetched documents. Citations are disabled by
+	// default.
+	Citations BetaCitationsConfigParamResp `json:"citations" api:"nullable"`
+	// If true, tool will not be included in initial system prompt. Only loaded when
+	// returned via tool_reference from tool search.
+	DeferLoading bool `json:"defer_loading"`
+	// Maximum number of tokens used by including web page text content in the context.
+	// The limit is approximate and does not apply to binary content such as PDFs.
+	MaxContentTokens int64 `json:"max_content_tokens" api:"nullable"`
+	// Maximum number of times the tool can be used in the API request.
+	MaxUses int64 `json:"max_uses" api:"nullable"`
+	// When true, guarantees schema validation on tool names and inputs
+	Strict bool `json:"strict"`
+	// Which sources contribute to the set of URLs the tool may fetch. Omitted means
+	// every source.
+	URLSources BetaWebFetchURLSources `json:"url_sources" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Name             respjson.Field
+		Type             respjson.Field
+		AllowedCallers   respjson.Field
+		AllowedDomains   respjson.Field
+		BlockedDomains   respjson.Field
+		CacheControl     respjson.Field
+		Citations        respjson.Field
+		DeferLoading     respjson.Field
+		MaxContentTokens respjson.Field
+		MaxUses          respjson.Field
+		Strict           respjson.Field
+		URLSources       respjson.Field
+		ExtraFields      map[string]respjson.Field
+		raw              string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaWebFetchTool20250910) RawJSON() string { return r.JSON.raw }
+func (r *BetaWebFetchTool20250910) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaWebFetchTool20250910 to a
+// BetaWebFetchTool20250910Param.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaWebFetchTool20250910Param.Overrides()
+func (r BetaWebFetchTool20250910) ToParam() BetaWebFetchTool20250910Param {
+	return param.Override[BetaWebFetchTool20250910Param](json.RawMessage(r.RawJSON()))
 }
 
 // The properties Name, Type are required.
@@ -9748,22 +23407,26 @@ type BetaWebFetchTool20250910Param struct {
 	AllowedDomains []string `json:"allowed_domains,omitzero"`
 	// List of domains to block fetching from
 	BlockedDomains []string `json:"blocked_domains,omitzero"`
-	// Any of "direct", "code_execution_20250825", "code_execution_20260120".
+	// Any of "direct", "code_execution_20250825", "code_execution_20260120",
+	// "code_execution_20260521".
 	AllowedCallers []string `json:"allowed_callers,omitzero"`
 	// Create a cache control breakpoint at this content block.
 	CacheControl BetaCacheControlEphemeralParam `json:"cache_control,omitzero"`
 	// Citations configuration for fetched documents. Citations are disabled by
 	// default.
 	Citations BetaCitationsConfigParam `json:"citations,omitzero"`
+	// Which sources contribute to the set of URLs the tool may fetch. Omitted means
+	// every source.
+	URLSources BetaWebFetchURLSourcesParam `json:"url_sources,omitzero"`
 	// Name of the tool.
 	//
 	// This is how the tool will be called by the model and in `tool_use` blocks.
 	//
 	// This field can be elided, and will marshal its zero value as "web_fetch".
-	Name constant.WebFetch `json:"name,required"`
+	Name constant.WebFetch `json:"name" default:"web_fetch"`
 	// This field can be elided, and will marshal its zero value as
 	// "web_fetch_20250910".
-	Type constant.WebFetch20250910 `json:"type,required"`
+	Type constant.WebFetch20250910 `json:"type" default:"web_fetch_20250910"`
 	paramObj
 }
 
@@ -9773,6 +23436,72 @@ func (r BetaWebFetchTool20250910Param) MarshalJSON() (data []byte, err error) {
 }
 func (r *BetaWebFetchTool20250910Param) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaWebFetchTool20260209 struct {
+	// Name of the tool.
+	//
+	// This is how the tool will be called by the model and in `tool_use` blocks.
+	Name constant.WebFetch         `json:"name" default:"web_fetch"`
+	Type constant.WebFetch20260209 `json:"type" default:"web_fetch_20260209"`
+	// Any of "direct", "code_execution_20250825", "code_execution_20260120",
+	// "code_execution_20260521".
+	AllowedCallers []string `json:"allowed_callers"`
+	// List of domains to allow fetching from
+	AllowedDomains []string `json:"allowed_domains" api:"nullable"`
+	// List of domains to block fetching from
+	BlockedDomains []string `json:"blocked_domains" api:"nullable"`
+	// Create a cache control breakpoint at this content block.
+	CacheControl BetaCacheControlEphemeral `json:"cache_control" api:"nullable"`
+	// Citations configuration for fetched documents. Citations are disabled by
+	// default.
+	Citations BetaCitationsConfigParamResp `json:"citations" api:"nullable"`
+	// If true, tool will not be included in initial system prompt. Only loaded when
+	// returned via tool_reference from tool search.
+	DeferLoading bool `json:"defer_loading"`
+	// Maximum number of tokens used by including web page text content in the context.
+	// The limit is approximate and does not apply to binary content such as PDFs.
+	MaxContentTokens int64 `json:"max_content_tokens" api:"nullable"`
+	// Maximum number of times the tool can be used in the API request.
+	MaxUses int64 `json:"max_uses" api:"nullable"`
+	// When true, guarantees schema validation on tool names and inputs
+	Strict bool `json:"strict"`
+	// Which sources contribute to the set of URLs the tool may fetch. Omitted means
+	// every source.
+	URLSources BetaWebFetchURLSources `json:"url_sources" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Name             respjson.Field
+		Type             respjson.Field
+		AllowedCallers   respjson.Field
+		AllowedDomains   respjson.Field
+		BlockedDomains   respjson.Field
+		CacheControl     respjson.Field
+		Citations        respjson.Field
+		DeferLoading     respjson.Field
+		MaxContentTokens respjson.Field
+		MaxUses          respjson.Field
+		Strict           respjson.Field
+		URLSources       respjson.Field
+		ExtraFields      map[string]respjson.Field
+		raw              string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaWebFetchTool20260209) RawJSON() string { return r.JSON.raw }
+func (r *BetaWebFetchTool20260209) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaWebFetchTool20260209 to a
+// BetaWebFetchTool20260209Param.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaWebFetchTool20260209Param.Overrides()
+func (r BetaWebFetchTool20260209) ToParam() BetaWebFetchTool20260209Param {
+	return param.Override[BetaWebFetchTool20260209Param](json.RawMessage(r.RawJSON()))
 }
 
 // The properties Name, Type are required.
@@ -9791,22 +23520,26 @@ type BetaWebFetchTool20260209Param struct {
 	AllowedDomains []string `json:"allowed_domains,omitzero"`
 	// List of domains to block fetching from
 	BlockedDomains []string `json:"blocked_domains,omitzero"`
-	// Any of "direct", "code_execution_20250825", "code_execution_20260120".
+	// Any of "direct", "code_execution_20250825", "code_execution_20260120",
+	// "code_execution_20260521".
 	AllowedCallers []string `json:"allowed_callers,omitzero"`
 	// Create a cache control breakpoint at this content block.
 	CacheControl BetaCacheControlEphemeralParam `json:"cache_control,omitzero"`
 	// Citations configuration for fetched documents. Citations are disabled by
 	// default.
 	Citations BetaCitationsConfigParam `json:"citations,omitzero"`
+	// Which sources contribute to the set of URLs the tool may fetch. Omitted means
+	// every source.
+	URLSources BetaWebFetchURLSourcesParam `json:"url_sources,omitzero"`
 	// Name of the tool.
 	//
 	// This is how the tool will be called by the model and in `tool_use` blocks.
 	//
 	// This field can be elided, and will marshal its zero value as "web_fetch".
-	Name constant.WebFetch `json:"name,required"`
+	Name constant.WebFetch `json:"name" default:"web_fetch"`
 	// This field can be elided, and will marshal its zero value as
 	// "web_fetch_20260209".
-	Type constant.WebFetch20260209 `json:"type,required"`
+	Type constant.WebFetch20260209 `json:"type" default:"web_fetch_20260209"`
 	paramObj
 }
 
@@ -9818,12 +23551,290 @@ func (r *BetaWebFetchTool20260209Param) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
+// Web fetch tool with use_cache parameter for bypassing cached content.
+type BetaWebFetchTool20260309 struct {
+	// Name of the tool.
+	//
+	// This is how the tool will be called by the model and in `tool_use` blocks.
+	Name constant.WebFetch         `json:"name" default:"web_fetch"`
+	Type constant.WebFetch20260309 `json:"type" default:"web_fetch_20260309"`
+	// Any of "direct", "code_execution_20250825", "code_execution_20260120",
+	// "code_execution_20260521".
+	AllowedCallers []string `json:"allowed_callers"`
+	// List of domains to allow fetching from
+	AllowedDomains []string `json:"allowed_domains" api:"nullable"`
+	// List of domains to block fetching from
+	BlockedDomains []string `json:"blocked_domains" api:"nullable"`
+	// Create a cache control breakpoint at this content block.
+	CacheControl BetaCacheControlEphemeral `json:"cache_control" api:"nullable"`
+	// Citations configuration for fetched documents. Citations are disabled by
+	// default.
+	Citations BetaCitationsConfigParamResp `json:"citations" api:"nullable"`
+	// If true, tool will not be included in initial system prompt. Only loaded when
+	// returned via tool_reference from tool search.
+	DeferLoading bool `json:"defer_loading"`
+	// Maximum number of tokens used by including web page text content in the context.
+	// The limit is approximate and does not apply to binary content such as PDFs.
+	MaxContentTokens int64 `json:"max_content_tokens" api:"nullable"`
+	// Maximum number of times the tool can be used in the API request.
+	MaxUses int64 `json:"max_uses" api:"nullable"`
+	// When true, guarantees schema validation on tool names and inputs
+	Strict bool `json:"strict"`
+	// Which sources contribute to the set of URLs the tool may fetch. Omitted means
+	// every source.
+	URLSources BetaWebFetchURLSources `json:"url_sources" api:"nullable"`
+	// Whether to use cached content. Set to false to bypass the cache and fetch fresh
+	// content. Only set to false when the user explicitly requests fresh content or
+	// when fetching rapidly-changing sources.
+	UseCache bool `json:"use_cache"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Name             respjson.Field
+		Type             respjson.Field
+		AllowedCallers   respjson.Field
+		AllowedDomains   respjson.Field
+		BlockedDomains   respjson.Field
+		CacheControl     respjson.Field
+		Citations        respjson.Field
+		DeferLoading     respjson.Field
+		MaxContentTokens respjson.Field
+		MaxUses          respjson.Field
+		Strict           respjson.Field
+		URLSources       respjson.Field
+		UseCache         respjson.Field
+		ExtraFields      map[string]respjson.Field
+		raw              string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaWebFetchTool20260309) RawJSON() string { return r.JSON.raw }
+func (r *BetaWebFetchTool20260309) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaWebFetchTool20260309 to a
+// BetaWebFetchTool20260309Param.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaWebFetchTool20260309Param.Overrides()
+func (r BetaWebFetchTool20260309) ToParam() BetaWebFetchTool20260309Param {
+	return param.Override[BetaWebFetchTool20260309Param](json.RawMessage(r.RawJSON()))
+}
+
+// Web fetch tool with use_cache parameter for bypassing cached content.
+//
+// The properties Name, Type are required.
+type BetaWebFetchTool20260309Param struct {
+	// Maximum number of tokens used by including web page text content in the context.
+	// The limit is approximate and does not apply to binary content such as PDFs.
+	MaxContentTokens param.Opt[int64] `json:"max_content_tokens,omitzero"`
+	// Maximum number of times the tool can be used in the API request.
+	MaxUses param.Opt[int64] `json:"max_uses,omitzero"`
+	// If true, tool will not be included in initial system prompt. Only loaded when
+	// returned via tool_reference from tool search.
+	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
+	// When true, guarantees schema validation on tool names and inputs
+	Strict param.Opt[bool] `json:"strict,omitzero"`
+	// Whether to use cached content. Set to false to bypass the cache and fetch fresh
+	// content. Only set to false when the user explicitly requests fresh content or
+	// when fetching rapidly-changing sources.
+	UseCache param.Opt[bool] `json:"use_cache,omitzero"`
+	// List of domains to allow fetching from
+	AllowedDomains []string `json:"allowed_domains,omitzero"`
+	// List of domains to block fetching from
+	BlockedDomains []string `json:"blocked_domains,omitzero"`
+	// Any of "direct", "code_execution_20250825", "code_execution_20260120",
+	// "code_execution_20260521".
+	AllowedCallers []string `json:"allowed_callers,omitzero"`
+	// Create a cache control breakpoint at this content block.
+	CacheControl BetaCacheControlEphemeralParam `json:"cache_control,omitzero"`
+	// Citations configuration for fetched documents. Citations are disabled by
+	// default.
+	Citations BetaCitationsConfigParam `json:"citations,omitzero"`
+	// Which sources contribute to the set of URLs the tool may fetch. Omitted means
+	// every source.
+	URLSources BetaWebFetchURLSourcesParam `json:"url_sources,omitzero"`
+	// Name of the tool.
+	//
+	// This is how the tool will be called by the model and in `tool_use` blocks.
+	//
+	// This field can be elided, and will marshal its zero value as "web_fetch".
+	Name constant.WebFetch `json:"name" default:"web_fetch"`
+	// This field can be elided, and will marshal its zero value as
+	// "web_fetch_20260309".
+	Type constant.WebFetch20260309 `json:"type" default:"web_fetch_20260309"`
+	paramObj
+}
+
+func (r BetaWebFetchTool20260309Param) MarshalJSON() (data []byte, err error) {
+	type shadow BetaWebFetchTool20260309Param
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaWebFetchTool20260309Param) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaWebFetchTool20260318 struct {
+	// Name of the tool.
+	//
+	// This is how the tool will be called by the model and in `tool_use` blocks.
+	Name constant.WebFetch         `json:"name" default:"web_fetch"`
+	Type constant.WebFetch20260318 `json:"type" default:"web_fetch_20260318"`
+	// Any of "direct", "code_execution_20250825", "code_execution_20260120",
+	// "code_execution_20260521".
+	AllowedCallers []string `json:"allowed_callers"`
+	// List of domains to allow fetching from
+	AllowedDomains []string `json:"allowed_domains" api:"nullable"`
+	// List of domains to block fetching from
+	BlockedDomains []string `json:"blocked_domains" api:"nullable"`
+	// Create a cache control breakpoint at this content block.
+	CacheControl BetaCacheControlEphemeral `json:"cache_control" api:"nullable"`
+	// Citations configuration for fetched documents. Citations are disabled by
+	// default.
+	Citations BetaCitationsConfigParamResp `json:"citations" api:"nullable"`
+	// If true, tool will not be included in initial system prompt. Only loaded when
+	// returned via tool_reference from tool search.
+	DeferLoading bool `json:"defer_loading"`
+	// Maximum number of tokens used by including web page text content in the context.
+	// The limit is approximate and does not apply to binary content such as PDFs.
+	MaxContentTokens int64 `json:"max_content_tokens" api:"nullable"`
+	// Maximum number of times the tool can be used in the API request.
+	MaxUses int64 `json:"max_uses" api:"nullable"`
+	// How this tool's result blocks appear in the API response when the result was
+	// consumed by a completed code_execution call in the same turn. 'full' returns the
+	// complete content (default). 'excluded' drops the nested server_tool_use and
+	// result block pair entirely. Results from direct calls, or from code_execution
+	// calls that paused before completing, are always returned in full so they can be
+	// sent back on the next turn.
+	//
+	// Any of "full", "excluded".
+	ResponseInclusion BetaWebFetchTool20260318ResponseInclusion `json:"response_inclusion"`
+	// When true, guarantees schema validation on tool names and inputs
+	Strict bool `json:"strict"`
+	// Which sources contribute to the set of URLs the tool may fetch. Omitted means
+	// every source.
+	URLSources BetaWebFetchURLSources `json:"url_sources" api:"nullable"`
+	// Whether to use cached content. Set to false to bypass the cache and fetch fresh
+	// content. Only set to false when the user explicitly requests fresh content or
+	// when fetching rapidly-changing sources.
+	UseCache bool `json:"use_cache"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Name              respjson.Field
+		Type              respjson.Field
+		AllowedCallers    respjson.Field
+		AllowedDomains    respjson.Field
+		BlockedDomains    respjson.Field
+		CacheControl      respjson.Field
+		Citations         respjson.Field
+		DeferLoading      respjson.Field
+		MaxContentTokens  respjson.Field
+		MaxUses           respjson.Field
+		ResponseInclusion respjson.Field
+		Strict            respjson.Field
+		URLSources        respjson.Field
+		UseCache          respjson.Field
+		ExtraFields       map[string]respjson.Field
+		raw               string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaWebFetchTool20260318) RawJSON() string { return r.JSON.raw }
+func (r *BetaWebFetchTool20260318) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaWebFetchTool20260318 to a
+// BetaWebFetchTool20260318Param.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaWebFetchTool20260318Param.Overrides()
+func (r BetaWebFetchTool20260318) ToParam() BetaWebFetchTool20260318Param {
+	return param.Override[BetaWebFetchTool20260318Param](json.RawMessage(r.RawJSON()))
+}
+
+// How this tool's result blocks appear in the API response when the result was
+// consumed by a completed code_execution call in the same turn. 'full' returns the
+// complete content (default). 'excluded' drops the nested server_tool_use and
+// result block pair entirely. Results from direct calls, or from code_execution
+// calls that paused before completing, are always returned in full so they can be
+// sent back on the next turn.
+type BetaWebFetchTool20260318ResponseInclusion string
+
+const (
+	BetaWebFetchTool20260318ResponseInclusionFull     BetaWebFetchTool20260318ResponseInclusion = "full"
+	BetaWebFetchTool20260318ResponseInclusionExcluded BetaWebFetchTool20260318ResponseInclusion = "excluded"
+)
+
+// The properties Name, Type are required.
+type BetaWebFetchTool20260318Param struct {
+	// Maximum number of tokens used by including web page text content in the context.
+	// The limit is approximate and does not apply to binary content such as PDFs.
+	MaxContentTokens param.Opt[int64] `json:"max_content_tokens,omitzero"`
+	// Maximum number of times the tool can be used in the API request.
+	MaxUses param.Opt[int64] `json:"max_uses,omitzero"`
+	// If true, tool will not be included in initial system prompt. Only loaded when
+	// returned via tool_reference from tool search.
+	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
+	// When true, guarantees schema validation on tool names and inputs
+	Strict param.Opt[bool] `json:"strict,omitzero"`
+	// Whether to use cached content. Set to false to bypass the cache and fetch fresh
+	// content. Only set to false when the user explicitly requests fresh content or
+	// when fetching rapidly-changing sources.
+	UseCache param.Opt[bool] `json:"use_cache,omitzero"`
+	// List of domains to allow fetching from
+	AllowedDomains []string `json:"allowed_domains,omitzero"`
+	// List of domains to block fetching from
+	BlockedDomains []string `json:"blocked_domains,omitzero"`
+	// Any of "direct", "code_execution_20250825", "code_execution_20260120",
+	// "code_execution_20260521".
+	AllowedCallers []string `json:"allowed_callers,omitzero"`
+	// Create a cache control breakpoint at this content block.
+	CacheControl BetaCacheControlEphemeralParam `json:"cache_control,omitzero"`
+	// Citations configuration for fetched documents. Citations are disabled by
+	// default.
+	Citations BetaCitationsConfigParam `json:"citations,omitzero"`
+	// How this tool's result blocks appear in the API response when the result was
+	// consumed by a completed code_execution call in the same turn. 'full' returns the
+	// complete content (default). 'excluded' drops the nested server_tool_use and
+	// result block pair entirely. Results from direct calls, or from code_execution
+	// calls that paused before completing, are always returned in full so they can be
+	// sent back on the next turn.
+	//
+	// Any of "full", "excluded".
+	ResponseInclusion BetaWebFetchTool20260318ResponseInclusion `json:"response_inclusion,omitzero"`
+	// Which sources contribute to the set of URLs the tool may fetch. Omitted means
+	// every source.
+	URLSources BetaWebFetchURLSourcesParam `json:"url_sources,omitzero"`
+	// Name of the tool.
+	//
+	// This is how the tool will be called by the model and in `tool_use` blocks.
+	//
+	// This field can be elided, and will marshal its zero value as "web_fetch".
+	Name constant.WebFetch `json:"name" default:"web_fetch"`
+	// This field can be elided, and will marshal its zero value as
+	// "web_fetch_20260318".
+	Type constant.WebFetch20260318 `json:"type" default:"web_fetch_20260318"`
+	paramObj
+}
+
+func (r BetaWebFetchTool20260318Param) MarshalJSON() (data []byte, err error) {
+	type shadow BetaWebFetchTool20260318Param
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaWebFetchTool20260318Param) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
 type BetaWebFetchToolResultBlock struct {
-	Content   BetaWebFetchToolResultBlockContentUnion `json:"content,required"`
-	ToolUseID string                                  `json:"tool_use_id,required"`
-	Type      constant.WebFetchToolResult             `json:"type,required"`
-	// Tool invocation directly from the model.
-	Caller BetaWebFetchToolResultBlockCallerUnion `json:"caller"`
+	Content   BetaWebFetchToolResultBlockContentUnion `json:"content" api:"required"`
+	ToolUseID string                                  `json:"tool_use_id" api:"required"`
+	Type      constant.WebFetchToolResult             `json:"type" default:"web_fetch_tool_result"`
+	Caller    BetaWebFetchToolResultBlockCallerUnion  `json:"caller"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		Content     respjson.Field
@@ -9957,15 +23968,14 @@ func (r *BetaWebFetchToolResultBlockCallerUnion) UnmarshalJSON(data []byte) erro
 
 // The properties Content, ToolUseID, Type are required.
 type BetaWebFetchToolResultBlockParam struct {
-	Content   BetaWebFetchToolResultBlockParamContentUnion `json:"content,omitzero,required"`
-	ToolUseID string                                       `json:"tool_use_id,required"`
+	Content   BetaWebFetchToolResultBlockParamContentUnion `json:"content,omitzero" api:"required"`
+	ToolUseID string                                       `json:"tool_use_id" api:"required"`
 	// Create a cache control breakpoint at this content block.
-	CacheControl BetaCacheControlEphemeralParam `json:"cache_control,omitzero"`
-	// Tool invocation directly from the model.
-	Caller BetaWebFetchToolResultBlockParamCallerUnion `json:"caller,omitzero"`
+	CacheControl BetaCacheControlEphemeralParam              `json:"cache_control,omitzero"`
+	Caller       BetaWebFetchToolResultBlockParamCallerUnion `json:"caller,omitzero"`
 	// This field can be elided, and will marshal its zero value as
 	// "web_fetch_tool_result".
-	Type constant.WebFetchToolResult `json:"type,required"`
+	Type constant.WebFetchToolResult `json:"type" default:"web_fetch_tool_result"`
 	paramObj
 }
 
@@ -10037,9 +24047,9 @@ func (u BetaWebFetchToolResultBlockParamContentUnion) GetRetrievedAt() *string {
 // Returns a pointer to the underlying variant's property, if present.
 func (u BetaWebFetchToolResultBlockParamContentUnion) GetType() *string {
 	if vt := u.OfRequestWebFetchToolResultError; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfRequestWebFetchResultBlock; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	}
 	return nil
 }
@@ -10075,11 +24085,11 @@ func (u *BetaWebFetchToolResultBlockParamCallerUnion) asAny() any {
 // Returns a pointer to the underlying variant's property, if present.
 func (u BetaWebFetchToolResultBlockParamCallerUnion) GetType() *string {
 	if vt := u.OfDirect; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfCodeExecution20250825; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfCodeExecution20260120; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	}
 	return nil
 }
@@ -10105,10 +24115,10 @@ func init() {
 
 type BetaWebFetchToolResultErrorBlock struct {
 	// Any of "invalid_tool_input", "url_too_long", "url_not_allowed",
-	// "url_not_accessible", "unsupported_content_type", "too_many_requests",
-	// "max_uses_exceeded", "unavailable".
-	ErrorCode BetaWebFetchToolResultErrorCode  `json:"error_code,required"`
-	Type      constant.WebFetchToolResultError `json:"type,required"`
+	// "url_not_in_prior_context", "url_not_accessible", "unsupported_content_type",
+	// "too_many_requests", "max_uses_exceeded", "unavailable", "content_too_large".
+	ErrorCode BetaWebFetchToolResultErrorCode  `json:"error_code" api:"required"`
+	Type      constant.WebFetchToolResultError `json:"type" default:"web_fetch_tool_result_error"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		ErrorCode   respjson.Field
@@ -10127,12 +24137,12 @@ func (r *BetaWebFetchToolResultErrorBlock) UnmarshalJSON(data []byte) error {
 // The properties ErrorCode, Type are required.
 type BetaWebFetchToolResultErrorBlockParam struct {
 	// Any of "invalid_tool_input", "url_too_long", "url_not_allowed",
-	// "url_not_accessible", "unsupported_content_type", "too_many_requests",
-	// "max_uses_exceeded", "unavailable".
-	ErrorCode BetaWebFetchToolResultErrorCode `json:"error_code,omitzero,required"`
+	// "url_not_in_prior_context", "url_not_accessible", "unsupported_content_type",
+	// "too_many_requests", "max_uses_exceeded", "unavailable", "content_too_large".
+	ErrorCode BetaWebFetchToolResultErrorCode `json:"error_code,omitzero" api:"required"`
 	// This field can be elided, and will marshal its zero value as
 	// "web_fetch_tool_result_error".
-	Type constant.WebFetchToolResultError `json:"type,required"`
+	Type constant.WebFetchToolResultError `json:"type" default:"web_fetch_tool_result_error"`
 	paramObj
 }
 
@@ -10150,19 +24160,736 @@ const (
 	BetaWebFetchToolResultErrorCodeInvalidToolInput       BetaWebFetchToolResultErrorCode = "invalid_tool_input"
 	BetaWebFetchToolResultErrorCodeURLTooLong             BetaWebFetchToolResultErrorCode = "url_too_long"
 	BetaWebFetchToolResultErrorCodeURLNotAllowed          BetaWebFetchToolResultErrorCode = "url_not_allowed"
+	BetaWebFetchToolResultErrorCodeURLNotInPriorContext   BetaWebFetchToolResultErrorCode = "url_not_in_prior_context"
 	BetaWebFetchToolResultErrorCodeURLNotAccessible       BetaWebFetchToolResultErrorCode = "url_not_accessible"
 	BetaWebFetchToolResultErrorCodeUnsupportedContentType BetaWebFetchToolResultErrorCode = "unsupported_content_type"
 	BetaWebFetchToolResultErrorCodeTooManyRequests        BetaWebFetchToolResultErrorCode = "too_many_requests"
 	BetaWebFetchToolResultErrorCodeMaxUsesExceeded        BetaWebFetchToolResultErrorCode = "max_uses_exceeded"
 	BetaWebFetchToolResultErrorCodeUnavailable            BetaWebFetchToolResultErrorCode = "unavailable"
+	BetaWebFetchToolResultErrorCodeContentTooLarge        BetaWebFetchToolResultErrorCode = "content_too_large"
 )
 
+// The `url_sources` variant under which a source contributes in full: every result
+// of the tool filter's source, or all user input.
+type BetaWebFetchURLSourceAll struct {
+	Type constant.All `json:"type" default:"all"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Type        respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaWebFetchURLSourceAll) RawJSON() string { return r.JSON.raw }
+func (r *BetaWebFetchURLSourceAll) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaWebFetchURLSourceAll to a
+// BetaWebFetchURLSourceAllParam.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaWebFetchURLSourceAllParam.Overrides()
+func (r BetaWebFetchURLSourceAll) ToParam() BetaWebFetchURLSourceAllParam {
+	return param.Override[BetaWebFetchURLSourceAllParam](json.RawMessage(r.RawJSON()))
+}
+
+func NewBetaWebFetchURLSourceAllParam() BetaWebFetchURLSourceAllParam {
+	return BetaWebFetchURLSourceAllParam{
+		Type: "all",
+	}
+}
+
+// The `url_sources` variant under which a source contributes in full: every result
+// of the tool filter's source, or all user input.
+//
+// This struct has a constant value, construct it with
+// [NewBetaWebFetchURLSourceAllParam].
+type BetaWebFetchURLSourceAllParam struct {
+	Type constant.All `json:"type" default:"all"`
+	paramObj
+}
+
+func (r BetaWebFetchURLSourceAllParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaWebFetchURLSourceAllParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaWebFetchURLSourceAllParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// The tool filter variant under which every result but the named tools'
+// contributes.
+type BetaWebFetchURLSourceExcept struct {
+	Tools []BetaWebFetchURLSourceToolReference `json:"tools" api:"required"`
+	Type  constant.Except                      `json:"type" default:"except"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Tools       respjson.Field
+		Type        respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaWebFetchURLSourceExcept) RawJSON() string { return r.JSON.raw }
+func (r *BetaWebFetchURLSourceExcept) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaWebFetchURLSourceExcept to a
+// BetaWebFetchURLSourceExceptParam.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaWebFetchURLSourceExceptParam.Overrides()
+func (r BetaWebFetchURLSourceExcept) ToParam() BetaWebFetchURLSourceExceptParam {
+	return param.Override[BetaWebFetchURLSourceExceptParam](json.RawMessage(r.RawJSON()))
+}
+
+// The tool filter variant under which every result but the named tools'
+// contributes.
+//
+// The properties Tools, Type are required.
+type BetaWebFetchURLSourceExceptParam struct {
+	Tools []BetaWebFetchURLSourceToolReferenceParam `json:"tools,omitzero" api:"required"`
+	// This field can be elided, and will marshal its zero value as "except".
+	Type constant.Except `json:"type" default:"except"`
+	paramObj
+}
+
+func (r BetaWebFetchURLSourceExceptParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaWebFetchURLSourceExceptParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaWebFetchURLSourceExceptParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// The `url_sources` variant under which a source contributes nothing: no result of
+// the tool filter's source, or no user input.
+type BetaWebFetchURLSourceNone struct {
+	Type constant.None `json:"type" default:"none"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Type        respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaWebFetchURLSourceNone) RawJSON() string { return r.JSON.raw }
+func (r *BetaWebFetchURLSourceNone) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaWebFetchURLSourceNone to a
+// BetaWebFetchURLSourceNoneParam.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaWebFetchURLSourceNoneParam.Overrides()
+func (r BetaWebFetchURLSourceNone) ToParam() BetaWebFetchURLSourceNoneParam {
+	return param.Override[BetaWebFetchURLSourceNoneParam](json.RawMessage(r.RawJSON()))
+}
+
+func NewBetaWebFetchURLSourceNoneParam() BetaWebFetchURLSourceNoneParam {
+	return BetaWebFetchURLSourceNoneParam{
+		Type: "none",
+	}
+}
+
+// The `url_sources` variant under which a source contributes nothing: no result of
+// the tool filter's source, or no user input.
+//
+// This struct has a constant value, construct it with
+// [NewBetaWebFetchURLSourceNoneParam].
+type BetaWebFetchURLSourceNoneParam struct {
+	Type constant.None `json:"type" default:"none"`
+	paramObj
+}
+
+func (r BetaWebFetchURLSourceNoneParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaWebFetchURLSourceNoneParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaWebFetchURLSourceNoneParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// The tool filter variant under which only the named tools' results contribute.
+type BetaWebFetchURLSourceOnly struct {
+	Tools []BetaWebFetchURLSourceToolReference `json:"tools" api:"required"`
+	Type  constant.Only                        `json:"type" default:"only"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Tools       respjson.Field
+		Type        respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaWebFetchURLSourceOnly) RawJSON() string { return r.JSON.raw }
+func (r *BetaWebFetchURLSourceOnly) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaWebFetchURLSourceOnly to a
+// BetaWebFetchURLSourceOnlyParam.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaWebFetchURLSourceOnlyParam.Overrides()
+func (r BetaWebFetchURLSourceOnly) ToParam() BetaWebFetchURLSourceOnlyParam {
+	return param.Override[BetaWebFetchURLSourceOnlyParam](json.RawMessage(r.RawJSON()))
+}
+
+// The tool filter variant under which only the named tools' results contribute.
+//
+// The properties Tools, Type are required.
+type BetaWebFetchURLSourceOnlyParam struct {
+	Tools []BetaWebFetchURLSourceToolReferenceParam `json:"tools,omitzero" api:"required"`
+	// This field can be elided, and will marshal its zero value as "only".
+	Type constant.Only `json:"type" default:"only"`
+	paramObj
+}
+
+func (r BetaWebFetchURLSourceOnlyParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaWebFetchURLSourceOnlyParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaWebFetchURLSourceOnlyParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// One entry of a tool filter's `tools`: it must name a tool declared in this
+// request's `tools[]`.
+type BetaWebFetchURLSourceToolReference struct {
+	Name string                 `json:"name" api:"required"`
+	Type constant.ToolReference `json:"type" default:"tool_reference"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Name        respjson.Field
+		Type        respjson.Field
+		ExtraFields map[string]respjson.Field
+		raw         string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaWebFetchURLSourceToolReference) RawJSON() string { return r.JSON.raw }
+func (r *BetaWebFetchURLSourceToolReference) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaWebFetchURLSourceToolReference to a
+// BetaWebFetchURLSourceToolReferenceParam.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaWebFetchURLSourceToolReferenceParam.Overrides()
+func (r BetaWebFetchURLSourceToolReference) ToParam() BetaWebFetchURLSourceToolReferenceParam {
+	return param.Override[BetaWebFetchURLSourceToolReferenceParam](json.RawMessage(r.RawJSON()))
+}
+
+// One entry of a tool filter's `tools`: it must name a tool declared in this
+// request's `tools[]`.
+//
+// The properties Name, Type are required.
+type BetaWebFetchURLSourceToolReferenceParam struct {
+	Name string `json:"name" api:"required"`
+	// This field can be elided, and will marshal its zero value as "tool_reference".
+	Type constant.ToolReference `json:"type" default:"tool_reference"`
+	paramObj
+}
+
+func (r BetaWebFetchURLSourceToolReferenceParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaWebFetchURLSourceToolReferenceParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaWebFetchURLSourceToolReferenceParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Which sources contribute to the set of URLs web fetch may fetch.
+//
+// Each key is a tagged variant: `user_input` is `all` or `none`; the two tool
+// filters are `all`, `none`, `only` (only the named tools' results) or `except`
+// (every result but the named tools'). A named tool must be declared in this
+// request's `tools[]`.
+type BetaWebFetchURLSources struct {
+	// Which client tools' results contribute fetchable URLs: "all", "none", or an only
+	// or except list of client tool names from tools[].
+	ClientToolResults BetaWebFetchURLSourcesClientToolResultsUnion `json:"client_tool_results"`
+	// Which server tools' results contribute fetchable URLs: "all", "none", or an only
+	// or except list of server tool names from tools[]; only web_search and web_fetch
+	// results ever contribute.
+	ServerToolResults BetaWebFetchURLSourcesServerToolResultsUnion `json:"server_tool_results"`
+	// Whether URLs in user messages are fetchable: "all" or "none".
+	UserInput BetaWebFetchURLSourcesUserInputUnion `json:"user_input"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		ClientToolResults respjson.Field
+		ServerToolResults respjson.Field
+		UserInput         respjson.Field
+		ExtraFields       map[string]respjson.Field
+		raw               string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaWebFetchURLSources) RawJSON() string { return r.JSON.raw }
+func (r *BetaWebFetchURLSources) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaWebFetchURLSources to a BetaWebFetchURLSourcesParam.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaWebFetchURLSourcesParam.Overrides()
+func (r BetaWebFetchURLSources) ToParam() BetaWebFetchURLSourcesParam {
+	return param.Override[BetaWebFetchURLSourcesParam](json.RawMessage(r.RawJSON()))
+}
+
+// BetaWebFetchURLSourcesClientToolResultsUnion contains all possible properties
+// and values from [BetaWebFetchURLSourceAll], [BetaWebFetchURLSourceNone],
+// [BetaWebFetchURLSourceOnly], [BetaWebFetchURLSourceExcept].
+//
+// Use the [BetaWebFetchURLSourcesClientToolResultsUnion.AsAny] method to switch on
+// the variant.
+//
+// Use the methods beginning with 'As' to cast the union to one of its variants.
+type BetaWebFetchURLSourcesClientToolResultsUnion struct {
+	// Any of "all", "none", "only", "except".
+	Type  string                               `json:"type"`
+	Tools []BetaWebFetchURLSourceToolReference `json:"tools"`
+	JSON  struct {
+		Type  respjson.Field
+		Tools respjson.Field
+		raw   string
+	} `json:"-"`
+}
+
+// anyBetaWebFetchURLSourcesClientToolResults is implemented by each variant of
+// [BetaWebFetchURLSourcesClientToolResultsUnion] to add type safety for the return
+// type of [BetaWebFetchURLSourcesClientToolResultsUnion.AsAny]
+type anyBetaWebFetchURLSourcesClientToolResults interface {
+	implBetaWebFetchURLSourcesClientToolResultsUnion()
+}
+
+func (BetaWebFetchURLSourceAll) implBetaWebFetchURLSourcesClientToolResultsUnion()    {}
+func (BetaWebFetchURLSourceNone) implBetaWebFetchURLSourcesClientToolResultsUnion()   {}
+func (BetaWebFetchURLSourceOnly) implBetaWebFetchURLSourcesClientToolResultsUnion()   {}
+func (BetaWebFetchURLSourceExcept) implBetaWebFetchURLSourcesClientToolResultsUnion() {}
+
+// Use the following switch statement to find the correct variant
+//
+//	switch variant := BetaWebFetchURLSourcesClientToolResultsUnion.AsAny().(type) {
+//	case anthropic.BetaWebFetchURLSourceAll:
+//	case anthropic.BetaWebFetchURLSourceNone:
+//	case anthropic.BetaWebFetchURLSourceOnly:
+//	case anthropic.BetaWebFetchURLSourceExcept:
+//	default:
+//	  fmt.Errorf("no variant present")
+//	}
+func (u BetaWebFetchURLSourcesClientToolResultsUnion) AsAny() anyBetaWebFetchURLSourcesClientToolResults {
+	switch u.Type {
+	case "all":
+		return u.AsAll()
+	case "none":
+		return u.AsNone()
+	case "only":
+		return u.AsOnly()
+	case "except":
+		return u.AsExcept()
+	}
+	return nil
+}
+
+func (u BetaWebFetchURLSourcesClientToolResultsUnion) AsAll() (v BetaWebFetchURLSourceAll) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaWebFetchURLSourcesClientToolResultsUnion) AsNone() (v BetaWebFetchURLSourceNone) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaWebFetchURLSourcesClientToolResultsUnion) AsOnly() (v BetaWebFetchURLSourceOnly) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaWebFetchURLSourcesClientToolResultsUnion) AsExcept() (v BetaWebFetchURLSourceExcept) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+// Returns the unmodified JSON received from the API
+func (u BetaWebFetchURLSourcesClientToolResultsUnion) RawJSON() string { return u.JSON.raw }
+
+func (r *BetaWebFetchURLSourcesClientToolResultsUnion) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// BetaWebFetchURLSourcesServerToolResultsUnion contains all possible properties
+// and values from [BetaWebFetchURLSourceAll], [BetaWebFetchURLSourceNone],
+// [BetaWebFetchURLSourceOnly], [BetaWebFetchURLSourceExcept].
+//
+// Use the [BetaWebFetchURLSourcesServerToolResultsUnion.AsAny] method to switch on
+// the variant.
+//
+// Use the methods beginning with 'As' to cast the union to one of its variants.
+type BetaWebFetchURLSourcesServerToolResultsUnion struct {
+	// Any of "all", "none", "only", "except".
+	Type  string                               `json:"type"`
+	Tools []BetaWebFetchURLSourceToolReference `json:"tools"`
+	JSON  struct {
+		Type  respjson.Field
+		Tools respjson.Field
+		raw   string
+	} `json:"-"`
+}
+
+// anyBetaWebFetchURLSourcesServerToolResults is implemented by each variant of
+// [BetaWebFetchURLSourcesServerToolResultsUnion] to add type safety for the return
+// type of [BetaWebFetchURLSourcesServerToolResultsUnion.AsAny]
+type anyBetaWebFetchURLSourcesServerToolResults interface {
+	implBetaWebFetchURLSourcesServerToolResultsUnion()
+}
+
+func (BetaWebFetchURLSourceAll) implBetaWebFetchURLSourcesServerToolResultsUnion()    {}
+func (BetaWebFetchURLSourceNone) implBetaWebFetchURLSourcesServerToolResultsUnion()   {}
+func (BetaWebFetchURLSourceOnly) implBetaWebFetchURLSourcesServerToolResultsUnion()   {}
+func (BetaWebFetchURLSourceExcept) implBetaWebFetchURLSourcesServerToolResultsUnion() {}
+
+// Use the following switch statement to find the correct variant
+//
+//	switch variant := BetaWebFetchURLSourcesServerToolResultsUnion.AsAny().(type) {
+//	case anthropic.BetaWebFetchURLSourceAll:
+//	case anthropic.BetaWebFetchURLSourceNone:
+//	case anthropic.BetaWebFetchURLSourceOnly:
+//	case anthropic.BetaWebFetchURLSourceExcept:
+//	default:
+//	  fmt.Errorf("no variant present")
+//	}
+func (u BetaWebFetchURLSourcesServerToolResultsUnion) AsAny() anyBetaWebFetchURLSourcesServerToolResults {
+	switch u.Type {
+	case "all":
+		return u.AsAll()
+	case "none":
+		return u.AsNone()
+	case "only":
+		return u.AsOnly()
+	case "except":
+		return u.AsExcept()
+	}
+	return nil
+}
+
+func (u BetaWebFetchURLSourcesServerToolResultsUnion) AsAll() (v BetaWebFetchURLSourceAll) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaWebFetchURLSourcesServerToolResultsUnion) AsNone() (v BetaWebFetchURLSourceNone) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaWebFetchURLSourcesServerToolResultsUnion) AsOnly() (v BetaWebFetchURLSourceOnly) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaWebFetchURLSourcesServerToolResultsUnion) AsExcept() (v BetaWebFetchURLSourceExcept) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+// Returns the unmodified JSON received from the API
+func (u BetaWebFetchURLSourcesServerToolResultsUnion) RawJSON() string { return u.JSON.raw }
+
+func (r *BetaWebFetchURLSourcesServerToolResultsUnion) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// BetaWebFetchURLSourcesUserInputUnion contains all possible properties and values
+// from [BetaWebFetchURLSourceAll], [BetaWebFetchURLSourceNone].
+//
+// Use the [BetaWebFetchURLSourcesUserInputUnion.AsAny] method to switch on the
+// variant.
+//
+// Use the methods beginning with 'As' to cast the union to one of its variants.
+type BetaWebFetchURLSourcesUserInputUnion struct {
+	// Any of "all", "none".
+	Type string `json:"type"`
+	JSON struct {
+		Type respjson.Field
+		raw  string
+	} `json:"-"`
+}
+
+// anyBetaWebFetchURLSourcesUserInput is implemented by each variant of
+// [BetaWebFetchURLSourcesUserInputUnion] to add type safety for the return type of
+// [BetaWebFetchURLSourcesUserInputUnion.AsAny]
+type anyBetaWebFetchURLSourcesUserInput interface {
+	implBetaWebFetchURLSourcesUserInputUnion()
+}
+
+func (BetaWebFetchURLSourceAll) implBetaWebFetchURLSourcesUserInputUnion()  {}
+func (BetaWebFetchURLSourceNone) implBetaWebFetchURLSourcesUserInputUnion() {}
+
+// Use the following switch statement to find the correct variant
+//
+//	switch variant := BetaWebFetchURLSourcesUserInputUnion.AsAny().(type) {
+//	case anthropic.BetaWebFetchURLSourceAll:
+//	case anthropic.BetaWebFetchURLSourceNone:
+//	default:
+//	  fmt.Errorf("no variant present")
+//	}
+func (u BetaWebFetchURLSourcesUserInputUnion) AsAny() anyBetaWebFetchURLSourcesUserInput {
+	switch u.Type {
+	case "all":
+		return u.AsAll()
+	case "none":
+		return u.AsNone()
+	}
+	return nil
+}
+
+func (u BetaWebFetchURLSourcesUserInputUnion) AsAll() (v BetaWebFetchURLSourceAll) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+func (u BetaWebFetchURLSourcesUserInputUnion) AsNone() (v BetaWebFetchURLSourceNone) {
+	apijson.UnmarshalRoot(json.RawMessage(u.JSON.raw), &v)
+	return
+}
+
+// Returns the unmodified JSON received from the API
+func (u BetaWebFetchURLSourcesUserInputUnion) RawJSON() string { return u.JSON.raw }
+
+func (r *BetaWebFetchURLSourcesUserInputUnion) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Which sources contribute to the set of URLs web fetch may fetch.
+//
+// Each key is a tagged variant: `user_input` is `all` or `none`; the two tool
+// filters are `all`, `none`, `only` (only the named tools' results) or `except`
+// (every result but the named tools'). A named tool must be declared in this
+// request's `tools[]`.
+type BetaWebFetchURLSourcesParam struct {
+	// Which client tools' results contribute fetchable URLs: "all", "none", or an only
+	// or except list of client tool names from tools[].
+	ClientToolResults BetaWebFetchURLSourcesClientToolResultsUnionParam `json:"client_tool_results,omitzero"`
+	// Which server tools' results contribute fetchable URLs: "all", "none", or an only
+	// or except list of server tool names from tools[]; only web_search and web_fetch
+	// results ever contribute.
+	ServerToolResults BetaWebFetchURLSourcesServerToolResultsUnionParam `json:"server_tool_results,omitzero"`
+	// Whether URLs in user messages are fetchable: "all" or "none".
+	UserInput BetaWebFetchURLSourcesUserInputUnionParam `json:"user_input,omitzero"`
+	paramObj
+}
+
+func (r BetaWebFetchURLSourcesParam) MarshalJSON() (data []byte, err error) {
+	type shadow BetaWebFetchURLSourcesParam
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaWebFetchURLSourcesParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// Only one field can be non-zero.
+//
+// Use [param.IsOmitted] to confirm if a field is set.
+type BetaWebFetchURLSourcesClientToolResultsUnionParam struct {
+	OfAll    *BetaWebFetchURLSourceAllParam    `json:",omitzero,inline"`
+	OfNone   *BetaWebFetchURLSourceNoneParam   `json:",omitzero,inline"`
+	OfOnly   *BetaWebFetchURLSourceOnlyParam   `json:",omitzero,inline"`
+	OfExcept *BetaWebFetchURLSourceExceptParam `json:",omitzero,inline"`
+	paramUnion
+}
+
+func (u BetaWebFetchURLSourcesClientToolResultsUnionParam) MarshalJSON() ([]byte, error) {
+	return param.MarshalUnion(u, u.OfAll, u.OfNone, u.OfOnly, u.OfExcept)
+}
+func (u *BetaWebFetchURLSourcesClientToolResultsUnionParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, u)
+}
+
+func (u *BetaWebFetchURLSourcesClientToolResultsUnionParam) asAny() any {
+	if !param.IsOmitted(u.OfAll) {
+		return u.OfAll
+	} else if !param.IsOmitted(u.OfNone) {
+		return u.OfNone
+	} else if !param.IsOmitted(u.OfOnly) {
+		return u.OfOnly
+	} else if !param.IsOmitted(u.OfExcept) {
+		return u.OfExcept
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u BetaWebFetchURLSourcesClientToolResultsUnionParam) GetType() *string {
+	if vt := u.OfAll; vt != nil {
+		return paramutil.AddrOrDefault(vt.Type)
+	} else if vt := u.OfNone; vt != nil {
+		return paramutil.AddrOrDefault(vt.Type)
+	} else if vt := u.OfOnly; vt != nil {
+		return paramutil.AddrOrDefault(vt.Type)
+	} else if vt := u.OfExcept; vt != nil {
+		return paramutil.AddrOrDefault(vt.Type)
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's Tools property, if present.
+func (u BetaWebFetchURLSourcesClientToolResultsUnionParam) GetTools() []BetaWebFetchURLSourceToolReferenceParam {
+	if vt := u.OfOnly; vt != nil {
+		return vt.Tools
+	} else if vt := u.OfExcept; vt != nil {
+		return vt.Tools
+	}
+	return nil
+}
+
+func init() {
+	apijson.RegisterUnion[BetaWebFetchURLSourcesClientToolResultsUnionParam](
+		"type",
+		apijson.Discriminator[BetaWebFetchURLSourceAllParam]("all"),
+		apijson.Discriminator[BetaWebFetchURLSourceNoneParam]("none"),
+		apijson.Discriminator[BetaWebFetchURLSourceOnlyParam]("only"),
+		apijson.Discriminator[BetaWebFetchURLSourceExceptParam]("except"),
+	)
+}
+
+// Only one field can be non-zero.
+//
+// Use [param.IsOmitted] to confirm if a field is set.
+type BetaWebFetchURLSourcesServerToolResultsUnionParam struct {
+	OfAll    *BetaWebFetchURLSourceAllParam    `json:",omitzero,inline"`
+	OfNone   *BetaWebFetchURLSourceNoneParam   `json:",omitzero,inline"`
+	OfOnly   *BetaWebFetchURLSourceOnlyParam   `json:",omitzero,inline"`
+	OfExcept *BetaWebFetchURLSourceExceptParam `json:",omitzero,inline"`
+	paramUnion
+}
+
+func (u BetaWebFetchURLSourcesServerToolResultsUnionParam) MarshalJSON() ([]byte, error) {
+	return param.MarshalUnion(u, u.OfAll, u.OfNone, u.OfOnly, u.OfExcept)
+}
+func (u *BetaWebFetchURLSourcesServerToolResultsUnionParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, u)
+}
+
+func (u *BetaWebFetchURLSourcesServerToolResultsUnionParam) asAny() any {
+	if !param.IsOmitted(u.OfAll) {
+		return u.OfAll
+	} else if !param.IsOmitted(u.OfNone) {
+		return u.OfNone
+	} else if !param.IsOmitted(u.OfOnly) {
+		return u.OfOnly
+	} else if !param.IsOmitted(u.OfExcept) {
+		return u.OfExcept
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u BetaWebFetchURLSourcesServerToolResultsUnionParam) GetType() *string {
+	if vt := u.OfAll; vt != nil {
+		return paramutil.AddrOrDefault(vt.Type)
+	} else if vt := u.OfNone; vt != nil {
+		return paramutil.AddrOrDefault(vt.Type)
+	} else if vt := u.OfOnly; vt != nil {
+		return paramutil.AddrOrDefault(vt.Type)
+	} else if vt := u.OfExcept; vt != nil {
+		return paramutil.AddrOrDefault(vt.Type)
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's Tools property, if present.
+func (u BetaWebFetchURLSourcesServerToolResultsUnionParam) GetTools() []BetaWebFetchURLSourceToolReferenceParam {
+	if vt := u.OfOnly; vt != nil {
+		return vt.Tools
+	} else if vt := u.OfExcept; vt != nil {
+		return vt.Tools
+	}
+	return nil
+}
+
+func init() {
+	apijson.RegisterUnion[BetaWebFetchURLSourcesServerToolResultsUnionParam](
+		"type",
+		apijson.Discriminator[BetaWebFetchURLSourceAllParam]("all"),
+		apijson.Discriminator[BetaWebFetchURLSourceNoneParam]("none"),
+		apijson.Discriminator[BetaWebFetchURLSourceOnlyParam]("only"),
+		apijson.Discriminator[BetaWebFetchURLSourceExceptParam]("except"),
+	)
+}
+
+// Only one field can be non-zero.
+//
+// Use [param.IsOmitted] to confirm if a field is set.
+type BetaWebFetchURLSourcesUserInputUnionParam struct {
+	OfAll  *BetaWebFetchURLSourceAllParam  `json:",omitzero,inline"`
+	OfNone *BetaWebFetchURLSourceNoneParam `json:",omitzero,inline"`
+	paramUnion
+}
+
+func (u BetaWebFetchURLSourcesUserInputUnionParam) MarshalJSON() ([]byte, error) {
+	return param.MarshalUnion(u, u.OfAll, u.OfNone)
+}
+func (u *BetaWebFetchURLSourcesUserInputUnionParam) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, u)
+}
+
+func (u *BetaWebFetchURLSourcesUserInputUnionParam) asAny() any {
+	if !param.IsOmitted(u.OfAll) {
+		return u.OfAll
+	} else if !param.IsOmitted(u.OfNone) {
+		return u.OfNone
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u BetaWebFetchURLSourcesUserInputUnionParam) GetType() *string {
+	if vt := u.OfAll; vt != nil {
+		return paramutil.AddrOrDefault(vt.Type)
+	} else if vt := u.OfNone; vt != nil {
+		return paramutil.AddrOrDefault(vt.Type)
+	}
+	return nil
+}
+
+func init() {
+	apijson.RegisterUnion[BetaWebFetchURLSourcesUserInputUnionParam](
+		"type",
+		apijson.Discriminator[BetaWebFetchURLSourceAllParam]("all"),
+		apijson.Discriminator[BetaWebFetchURLSourceNoneParam]("none"),
+	)
+}
+
 type BetaWebSearchResultBlock struct {
-	EncryptedContent string                   `json:"encrypted_content,required"`
-	PageAge          string                   `json:"page_age,required"`
-	Title            string                   `json:"title,required"`
-	Type             constant.WebSearchResult `json:"type,required"`
-	URL              string                   `json:"url,required"`
+	EncryptedContent string                   `json:"encrypted_content" api:"required"`
+	PageAge          string                   `json:"page_age" api:"required"`
+	Title            string                   `json:"title" api:"required"`
+	Type             constant.WebSearchResult `json:"type" default:"web_search_result"`
+	URL              string                   `json:"url" api:"required"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		EncryptedContent respjson.Field
@@ -10183,13 +24910,13 @@ func (r *BetaWebSearchResultBlock) UnmarshalJSON(data []byte) error {
 
 // The properties EncryptedContent, Title, Type, URL are required.
 type BetaWebSearchResultBlockParam struct {
-	EncryptedContent string            `json:"encrypted_content,required"`
-	Title            string            `json:"title,required"`
-	URL              string            `json:"url,required"`
+	EncryptedContent string            `json:"encrypted_content" api:"required"`
+	Title            string            `json:"title" api:"required"`
+	URL              string            `json:"url" api:"required"`
 	PageAge          param.Opt[string] `json:"page_age,omitzero"`
 	// This field can be elided, and will marshal its zero value as
 	// "web_search_result".
-	Type constant.WebSearchResult `json:"type,required"`
+	Type constant.WebSearchResult `json:"type" default:"web_search_result"`
 	paramObj
 }
 
@@ -10199,6 +24926,66 @@ func (r BetaWebSearchResultBlockParam) MarshalJSON() (data []byte, err error) {
 }
 func (r *BetaWebSearchResultBlockParam) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaWebSearchTool20250305 struct {
+	// Name of the tool.
+	//
+	// This is how the tool will be called by the model and in `tool_use` blocks.
+	Name constant.WebSearch         `json:"name" default:"web_search"`
+	Type constant.WebSearch20250305 `json:"type" default:"web_search_20250305"`
+	// Any of "direct", "code_execution_20250825", "code_execution_20260120",
+	// "code_execution_20260521".
+	AllowedCallers []string `json:"allowed_callers"`
+	// If provided, only these domains will be included in results. Cannot be used
+	// alongside `blocked_domains`.
+	AllowedDomains []string `json:"allowed_domains" api:"nullable"`
+	// If provided, these domains will never appear in results. Cannot be used
+	// alongside `allowed_domains`.
+	BlockedDomains []string `json:"blocked_domains" api:"nullable"`
+	// Create a cache control breakpoint at this content block.
+	CacheControl BetaCacheControlEphemeral `json:"cache_control" api:"nullable"`
+	// If true, tool will not be included in initial system prompt. Only loaded when
+	// returned via tool_reference from tool search.
+	DeferLoading bool `json:"defer_loading"`
+	// Maximum number of times the tool can be used in the API request.
+	MaxUses int64 `json:"max_uses" api:"nullable"`
+	// When true, guarantees schema validation on tool names and inputs
+	Strict bool `json:"strict"`
+	// Parameters for the user's location. Used to provide more relevant search
+	// results.
+	UserLocation BetaUserLocation `json:"user_location" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Name           respjson.Field
+		Type           respjson.Field
+		AllowedCallers respjson.Field
+		AllowedDomains respjson.Field
+		BlockedDomains respjson.Field
+		CacheControl   respjson.Field
+		DeferLoading   respjson.Field
+		MaxUses        respjson.Field
+		Strict         respjson.Field
+		UserLocation   respjson.Field
+		ExtraFields    map[string]respjson.Field
+		raw            string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaWebSearchTool20250305) RawJSON() string { return r.JSON.raw }
+func (r *BetaWebSearchTool20250305) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaWebSearchTool20250305 to a
+// BetaWebSearchTool20250305Param.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaWebSearchTool20250305Param.Overrides()
+func (r BetaWebSearchTool20250305) ToParam() BetaWebSearchTool20250305Param {
+	return param.Override[BetaWebSearchTool20250305Param](json.RawMessage(r.RawJSON()))
 }
 
 // The properties Name, Type are required.
@@ -10216,7 +25003,8 @@ type BetaWebSearchTool20250305Param struct {
 	// If provided, these domains will never appear in results. Cannot be used
 	// alongside `allowed_domains`.
 	BlockedDomains []string `json:"blocked_domains,omitzero"`
-	// Any of "direct", "code_execution_20250825", "code_execution_20260120".
+	// Any of "direct", "code_execution_20250825", "code_execution_20260120",
+	// "code_execution_20260521".
 	AllowedCallers []string `json:"allowed_callers,omitzero"`
 	// Create a cache control breakpoint at this content block.
 	CacheControl BetaCacheControlEphemeralParam `json:"cache_control,omitzero"`
@@ -10228,10 +25016,10 @@ type BetaWebSearchTool20250305Param struct {
 	// This is how the tool will be called by the model and in `tool_use` blocks.
 	//
 	// This field can be elided, and will marshal its zero value as "web_search".
-	Name constant.WebSearch `json:"name,required"`
+	Name constant.WebSearch `json:"name" default:"web_search"`
 	// This field can be elided, and will marshal its zero value as
 	// "web_search_20250305".
-	Type constant.WebSearch20250305 `json:"type,required"`
+	Type constant.WebSearch20250305 `json:"type" default:"web_search_20250305"`
 	paramObj
 }
 
@@ -10241,6 +25029,66 @@ func (r BetaWebSearchTool20250305Param) MarshalJSON() (data []byte, err error) {
 }
 func (r *BetaWebSearchTool20250305Param) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
+}
+
+type BetaWebSearchTool20260209 struct {
+	// Name of the tool.
+	//
+	// This is how the tool will be called by the model and in `tool_use` blocks.
+	Name constant.WebSearch         `json:"name" default:"web_search"`
+	Type constant.WebSearch20260209 `json:"type" default:"web_search_20260209"`
+	// Any of "direct", "code_execution_20250825", "code_execution_20260120",
+	// "code_execution_20260521".
+	AllowedCallers []string `json:"allowed_callers"`
+	// If provided, only these domains will be included in results. Cannot be used
+	// alongside `blocked_domains`.
+	AllowedDomains []string `json:"allowed_domains" api:"nullable"`
+	// If provided, these domains will never appear in results. Cannot be used
+	// alongside `allowed_domains`.
+	BlockedDomains []string `json:"blocked_domains" api:"nullable"`
+	// Create a cache control breakpoint at this content block.
+	CacheControl BetaCacheControlEphemeral `json:"cache_control" api:"nullable"`
+	// If true, tool will not be included in initial system prompt. Only loaded when
+	// returned via tool_reference from tool search.
+	DeferLoading bool `json:"defer_loading"`
+	// Maximum number of times the tool can be used in the API request.
+	MaxUses int64 `json:"max_uses" api:"nullable"`
+	// When true, guarantees schema validation on tool names and inputs
+	Strict bool `json:"strict"`
+	// Parameters for the user's location. Used to provide more relevant search
+	// results.
+	UserLocation BetaUserLocation `json:"user_location" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Name           respjson.Field
+		Type           respjson.Field
+		AllowedCallers respjson.Field
+		AllowedDomains respjson.Field
+		BlockedDomains respjson.Field
+		CacheControl   respjson.Field
+		DeferLoading   respjson.Field
+		MaxUses        respjson.Field
+		Strict         respjson.Field
+		UserLocation   respjson.Field
+		ExtraFields    map[string]respjson.Field
+		raw            string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaWebSearchTool20260209) RawJSON() string { return r.JSON.raw }
+func (r *BetaWebSearchTool20260209) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaWebSearchTool20260209 to a
+// BetaWebSearchTool20260209Param.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaWebSearchTool20260209Param.Overrides()
+func (r BetaWebSearchTool20260209) ToParam() BetaWebSearchTool20260209Param {
+	return param.Override[BetaWebSearchTool20260209Param](json.RawMessage(r.RawJSON()))
 }
 
 // The properties Name, Type are required.
@@ -10258,7 +25106,8 @@ type BetaWebSearchTool20260209Param struct {
 	// If provided, these domains will never appear in results. Cannot be used
 	// alongside `allowed_domains`.
 	BlockedDomains []string `json:"blocked_domains,omitzero"`
-	// Any of "direct", "code_execution_20250825", "code_execution_20260120".
+	// Any of "direct", "code_execution_20250825", "code_execution_20260120",
+	// "code_execution_20260521".
 	AllowedCallers []string `json:"allowed_callers,omitzero"`
 	// Create a cache control breakpoint at this content block.
 	CacheControl BetaCacheControlEphemeralParam `json:"cache_control,omitzero"`
@@ -10270,10 +25119,10 @@ type BetaWebSearchTool20260209Param struct {
 	// This is how the tool will be called by the model and in `tool_use` blocks.
 	//
 	// This field can be elided, and will marshal its zero value as "web_search".
-	Name constant.WebSearch `json:"name,required"`
+	Name constant.WebSearch `json:"name" default:"web_search"`
 	// This field can be elided, and will marshal its zero value as
 	// "web_search_20260209".
-	Type constant.WebSearch20260209 `json:"type,required"`
+	Type constant.WebSearch20260209 `json:"type" default:"web_search_20260209"`
 	paramObj
 }
 
@@ -10285,14 +25134,149 @@ func (r *BetaWebSearchTool20260209Param) UnmarshalJSON(data []byte) error {
 	return apijson.UnmarshalRoot(data, r)
 }
 
+type BetaWebSearchTool20260318 struct {
+	// Name of the tool.
+	//
+	// This is how the tool will be called by the model and in `tool_use` blocks.
+	Name constant.WebSearch         `json:"name" default:"web_search"`
+	Type constant.WebSearch20260318 `json:"type" default:"web_search_20260318"`
+	// Any of "direct", "code_execution_20250825", "code_execution_20260120",
+	// "code_execution_20260521".
+	AllowedCallers []string `json:"allowed_callers"`
+	// If provided, only these domains will be included in results. Cannot be used
+	// alongside `blocked_domains`.
+	AllowedDomains []string `json:"allowed_domains" api:"nullable"`
+	// If provided, these domains will never appear in results. Cannot be used
+	// alongside `allowed_domains`.
+	BlockedDomains []string `json:"blocked_domains" api:"nullable"`
+	// Create a cache control breakpoint at this content block.
+	CacheControl BetaCacheControlEphemeral `json:"cache_control" api:"nullable"`
+	// If true, tool will not be included in initial system prompt. Only loaded when
+	// returned via tool_reference from tool search.
+	DeferLoading bool `json:"defer_loading"`
+	// Maximum number of times the tool can be used in the API request.
+	MaxUses int64 `json:"max_uses" api:"nullable"`
+	// How this tool's result blocks appear in the API response when the result was
+	// consumed by a completed code_execution call in the same turn. 'full' returns the
+	// complete content (default). 'excluded' drops the nested server_tool_use and
+	// result block pair entirely. Results from direct calls, or from code_execution
+	// calls that paused before completing, are always returned in full so they can be
+	// sent back on the next turn.
+	//
+	// Any of "full", "excluded".
+	ResponseInclusion BetaWebSearchTool20260318ResponseInclusion `json:"response_inclusion"`
+	// When true, guarantees schema validation on tool names and inputs
+	Strict bool `json:"strict"`
+	// Parameters for the user's location. Used to provide more relevant search
+	// results.
+	UserLocation BetaUserLocation `json:"user_location" api:"nullable"`
+	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
+	JSON struct {
+		Name              respjson.Field
+		Type              respjson.Field
+		AllowedCallers    respjson.Field
+		AllowedDomains    respjson.Field
+		BlockedDomains    respjson.Field
+		CacheControl      respjson.Field
+		DeferLoading      respjson.Field
+		MaxUses           respjson.Field
+		ResponseInclusion respjson.Field
+		Strict            respjson.Field
+		UserLocation      respjson.Field
+		ExtraFields       map[string]respjson.Field
+		raw               string
+	} `json:"-"`
+}
+
+// Returns the unmodified JSON received from the API
+func (r BetaWebSearchTool20260318) RawJSON() string { return r.JSON.raw }
+func (r *BetaWebSearchTool20260318) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
+// ToParam converts this BetaWebSearchTool20260318 to a
+// BetaWebSearchTool20260318Param.
+//
+// Warning: the fields of the param type will not be present. ToParam should only
+// be used at the last possible moment before sending a request. Test for this with
+// BetaWebSearchTool20260318Param.Overrides()
+func (r BetaWebSearchTool20260318) ToParam() BetaWebSearchTool20260318Param {
+	return param.Override[BetaWebSearchTool20260318Param](json.RawMessage(r.RawJSON()))
+}
+
+// How this tool's result blocks appear in the API response when the result was
+// consumed by a completed code_execution call in the same turn. 'full' returns the
+// complete content (default). 'excluded' drops the nested server_tool_use and
+// result block pair entirely. Results from direct calls, or from code_execution
+// calls that paused before completing, are always returned in full so they can be
+// sent back on the next turn.
+type BetaWebSearchTool20260318ResponseInclusion string
+
+const (
+	BetaWebSearchTool20260318ResponseInclusionFull     BetaWebSearchTool20260318ResponseInclusion = "full"
+	BetaWebSearchTool20260318ResponseInclusionExcluded BetaWebSearchTool20260318ResponseInclusion = "excluded"
+)
+
+// The properties Name, Type are required.
+type BetaWebSearchTool20260318Param struct {
+	// Maximum number of times the tool can be used in the API request.
+	MaxUses param.Opt[int64] `json:"max_uses,omitzero"`
+	// If true, tool will not be included in initial system prompt. Only loaded when
+	// returned via tool_reference from tool search.
+	DeferLoading param.Opt[bool] `json:"defer_loading,omitzero"`
+	// When true, guarantees schema validation on tool names and inputs
+	Strict param.Opt[bool] `json:"strict,omitzero"`
+	// If provided, only these domains will be included in results. Cannot be used
+	// alongside `blocked_domains`.
+	AllowedDomains []string `json:"allowed_domains,omitzero"`
+	// If provided, these domains will never appear in results. Cannot be used
+	// alongside `allowed_domains`.
+	BlockedDomains []string `json:"blocked_domains,omitzero"`
+	// Any of "direct", "code_execution_20250825", "code_execution_20260120",
+	// "code_execution_20260521".
+	AllowedCallers []string `json:"allowed_callers,omitzero"`
+	// Create a cache control breakpoint at this content block.
+	CacheControl BetaCacheControlEphemeralParam `json:"cache_control,omitzero"`
+	// How this tool's result blocks appear in the API response when the result was
+	// consumed by a completed code_execution call in the same turn. 'full' returns the
+	// complete content (default). 'excluded' drops the nested server_tool_use and
+	// result block pair entirely. Results from direct calls, or from code_execution
+	// calls that paused before completing, are always returned in full so they can be
+	// sent back on the next turn.
+	//
+	// Any of "full", "excluded".
+	ResponseInclusion BetaWebSearchTool20260318ResponseInclusion `json:"response_inclusion,omitzero"`
+	// Parameters for the user's location. Used to provide more relevant search
+	// results.
+	UserLocation BetaUserLocationParam `json:"user_location,omitzero"`
+	// Name of the tool.
+	//
+	// This is how the tool will be called by the model and in `tool_use` blocks.
+	//
+	// This field can be elided, and will marshal its zero value as "web_search".
+	Name constant.WebSearch `json:"name" default:"web_search"`
+	// This field can be elided, and will marshal its zero value as
+	// "web_search_20260318".
+	Type constant.WebSearch20260318 `json:"type" default:"web_search_20260318"`
+	paramObj
+}
+
+func (r BetaWebSearchTool20260318Param) MarshalJSON() (data []byte, err error) {
+	type shadow BetaWebSearchTool20260318Param
+	return param.MarshalObject(r, (*shadow)(&r))
+}
+func (r *BetaWebSearchTool20260318Param) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, r)
+}
+
 // The properties ErrorCode, Type are required.
 type BetaWebSearchToolRequestErrorParam struct {
 	// Any of "invalid_tool_input", "unavailable", "max_uses_exceeded",
 	// "too_many_requests", "query_too_long", "request_too_large".
-	ErrorCode BetaWebSearchToolResultErrorCode `json:"error_code,omitzero,required"`
+	ErrorCode BetaWebSearchToolResultErrorCode `json:"error_code,omitzero" api:"required"`
 	// This field can be elided, and will marshal its zero value as
 	// "web_search_tool_result_error".
-	Type constant.WebSearchToolResultError `json:"type,required"`
+	Type constant.WebSearchToolResultError `json:"type" default:"web_search_tool_result_error"`
 	paramObj
 }
 
@@ -10305,11 +25289,10 @@ func (r *BetaWebSearchToolRequestErrorParam) UnmarshalJSON(data []byte) error {
 }
 
 type BetaWebSearchToolResultBlock struct {
-	Content   BetaWebSearchToolResultBlockContentUnion `json:"content,required"`
-	ToolUseID string                                   `json:"tool_use_id,required"`
-	Type      constant.WebSearchToolResult             `json:"type,required"`
-	// Tool invocation directly from the model.
-	Caller BetaWebSearchToolResultBlockCallerUnion `json:"caller"`
+	Content   BetaWebSearchToolResultBlockContentUnion `json:"content" api:"required"`
+	ToolUseID string                                   `json:"tool_use_id" api:"required"`
+	Type      constant.WebSearchToolResult             `json:"type" default:"web_search_tool_result"`
+	Caller    BetaWebSearchToolResultBlockCallerUnion  `json:"caller"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		Content     respjson.Field
@@ -10442,15 +25425,14 @@ func (r *BetaWebSearchToolResultBlockContentUnion) UnmarshalJSON(data []byte) er
 
 // The properties Content, ToolUseID, Type are required.
 type BetaWebSearchToolResultBlockParam struct {
-	Content   BetaWebSearchToolResultBlockParamContentUnion `json:"content,omitzero,required"`
-	ToolUseID string                                        `json:"tool_use_id,required"`
+	Content   BetaWebSearchToolResultBlockParamContentUnion `json:"content,omitzero" api:"required"`
+	ToolUseID string                                        `json:"tool_use_id" api:"required"`
 	// Create a cache control breakpoint at this content block.
-	CacheControl BetaCacheControlEphemeralParam `json:"cache_control,omitzero"`
-	// Tool invocation directly from the model.
-	Caller BetaWebSearchToolResultBlockParamCallerUnion `json:"caller,omitzero"`
+	CacheControl BetaCacheControlEphemeralParam               `json:"cache_control,omitzero"`
+	Caller       BetaWebSearchToolResultBlockParamCallerUnion `json:"caller,omitzero"`
 	// This field can be elided, and will marshal its zero value as
 	// "web_search_tool_result".
-	Type constant.WebSearchToolResult `json:"type,required"`
+	Type constant.WebSearchToolResult `json:"type" default:"web_search_tool_result"`
 	paramObj
 }
 
@@ -10493,11 +25475,11 @@ func (u *BetaWebSearchToolResultBlockParamCallerUnion) asAny() any {
 // Returns a pointer to the underlying variant's property, if present.
 func (u BetaWebSearchToolResultBlockParamCallerUnion) GetType() *string {
 	if vt := u.OfDirect; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfCodeExecution20250825; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfCodeExecution20260120; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	}
 	return nil
 }
@@ -10555,8 +25537,8 @@ func (u *BetaWebSearchToolResultBlockParamContentUnion) asAny() any {
 type BetaWebSearchToolResultError struct {
 	// Any of "invalid_tool_input", "unavailable", "max_uses_exceeded",
 	// "too_many_requests", "query_too_long", "request_too_large".
-	ErrorCode BetaWebSearchToolResultErrorCode  `json:"error_code,required"`
-	Type      constant.WebSearchToolResultError `json:"type,required"`
+	ErrorCode BetaWebSearchToolResultErrorCode  `json:"error_code" api:"required"`
+	Type      constant.WebSearchToolResultError `json:"type" default:"web_search_tool_result_error"`
 	// JSON contains metadata for fields, check presence with [respjson.Field.Valid].
 	JSON struct {
 		ErrorCode   respjson.Field
@@ -10589,9 +25571,14 @@ type BetaMessageNewParams struct {
 	// Note that our models may stop _before_ reaching this maximum. This parameter
 	// only specifies the absolute maximum number of tokens to generate.
 	//
+	// Set to `0` to populate the
+	// [prompt cache](https://platform.claude.com/docs/en/build-with-claude/prompt-caching#pre-warming-the-cache)
+	// without generating a response.
+	//
 	// Different models have different maximum values for this parameter. See
-	// [models](https://docs.claude.com/en/docs/models-overview) for details.
-	MaxTokens int64 `json:"max_tokens,required"`
+	// [models](https://platform.claude.com/docs/en/about-claude/models/overview) for
+	// details.
+	MaxTokens int64 `json:"max_tokens" api:"required"`
 	// Input messages.
 	//
 	// Our models are trained to operate on alternating `user` and `assistant`
@@ -10606,7 +25593,10 @@ type BetaMessageNewParams struct {
 	//
 	// If the final message uses the `assistant` role, the response content will
 	// continue immediately from the content in that message. This can be used to
-	// constrain part of the model's response.
+	// constrain part of the model's response. This is called prefill. On models that
+	// don't support prefill, creating a message that ends with a partial `assistant`
+	// response returns a 400 error. See
+	// [Prefill not supported](https://platform.claude.com/docs/en/api/errors#prefill-not-supported).
 	//
 	// Example with a single `user` message:
 	//
@@ -10618,25 +25608,22 @@ type BetaMessageNewParams struct {
 	//
 	// ```json
 	// [
-	//
-	//	{ "role": "user", "content": "Hello there." },
-	//	{ "role": "assistant", "content": "Hi, I'm Claude. How can I help you?" },
-	//	{ "role": "user", "content": "Can you explain LLMs in plain English?" }
-	//
+	//   { "role": "user", "content": "Hello there." },
+	//   { "role": "assistant", "content": "Hi, I'm Claude. How can I help you?" },
+	//   { "role": "user", "content": "Can you explain LLMs in plain English?" }
 	// ]
 	// ```
 	//
-	// Example with a partially-filled response from Claude:
+	// Example with a partially-filled response from Claude, for models that support
+	// prefill:
 	//
 	// ```json
 	// [
-	//
-	//	{
-	//	  "role": "user",
-	//	  "content": "What's the Greek name for Sun? (A) Sol (B) Helios (C) Sun"
-	//	},
-	//	{ "role": "assistant", "content": "The best answer is (" }
-	//
+	//   {
+	//     "role": "user",
+	//     "content": "What's the Greek name for Sun? (A) Sol (B) Helios (C) Sun"
+	//   },
+	//   { "role": "assistant", "content": "The best answer is (" }
 	// ]
 	// ```
 	//
@@ -10653,19 +25640,21 @@ type BetaMessageNewParams struct {
 	// { "role": "user", "content": [{ "type": "text", "text": "Hello, Claude" }] }
 	// ```
 	//
-	// See [input examples](https://docs.claude.com/en/api/messages-examples).
+	// See
+	// [input examples](https://platform.claude.com/docs/en/build-with-claude/working-with-messages).
 	//
 	// Note that if you want to include a
-	// [system prompt](https://docs.claude.com/en/docs/system-prompts), you can use the
-	// top-level `system` parameter — there is no `"system"` role for input messages in
-	// the Messages API.
+	// [system prompt](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices#give-claude-a-role),
+	// you can use the top-level `system` parameter — there is no `"system"` role for
+	// input messages in the Messages API.
 	//
 	// There is a limit of 100,000 messages in a single request.
-	Messages []BetaMessageParam `json:"messages,omitzero,required"`
-	// The model that will complete your prompt.\n\nSee
-	// [models](https://docs.anthropic.com/en/docs/models-overview) for additional
+	Messages []BetaMessageParam `json:"messages,omitzero" api:"required"`
+	// The model that will complete your prompt.
+	//
+	// See [models](https://docs.anthropic.com/en/docs/models-overview) for additional
 	// details and options.
-	Model Model `json:"model,omitzero,required"`
+	Model Model `json:"model,omitzero" api:"required"`
 	// Specifies the geographic region for inference processing. If not specified, the
 	// workspace's `default_inference_geo` is used.
 	InferenceGeo param.Opt[string] `json:"inference_geo,omitzero"`
@@ -10683,34 +25672,89 @@ type BetaMessageNewParams struct {
 	// Used to remove "long tail" low probability responses.
 	// [Learn more technical details here](https://towardsdatascience.com/how-to-sample-from-language-models-682bceb97277).
 	//
-	// Recommended for advanced use cases only. You usually only need to use
-	// `temperature`.
+	// Recommended for advanced use cases only.
 	TopK param.Opt[int64] `json:"top_k,omitzero"`
 	// Use nucleus sampling.
 	//
 	// In nucleus sampling, we compute the cumulative distribution over all the options
 	// for each subsequent token in decreasing probability order and cut it off once it
-	// reaches a particular probability specified by `top_p`. You should either alter
-	// `temperature` or `top_p`, but not both.
+	// reaches a particular probability specified by `top_p`.
 	//
-	// Recommended for advanced use cases only. You usually only need to use
-	// `temperature`.
+	// Recommended for advanced use cases only.
 	TopP param.Opt[float64] `json:"top_p,omitzero"`
+	// The user profile ID to attribute this request to. Use when acting on behalf of a
+	// party other than your organization. Requires the `user-profiles` beta header.
+	UserProfileID param.Opt[string] `header:"anthropic-user-profile-id,omitzero" json:"-"`
+	// Optional header to select the Workspace for this request. The value is a
+	// Workspace ID (for example, `wrkspc_011CZkZaBF1tNoB5wlCeusgy`).
+	//
+	// Only needed for credentials that can act on more than one Workspace. A
+	// credential that belongs to a specific Workspace may omit it; if sent, it must
+	// match that Workspace.
+	WorkspaceID param.Opt[string] `header:"anthropic-workspace-id,omitzero" json:"-"`
 	// Container identifier for reuse across requests.
 	Container BetaMessageNewParamsContainerUnion `json:"container,omitzero"`
+	// The `fallback_credit_token` from a prior refusal's `stop_details`.
+	//
+	// When a preceding request was refused and returned a `fallback_credit_token`,
+	// pass that code here on the retry to have the retry's cache-creation tokens for
+	// the prefix that was warm on the refused model billed at the cache-read rate.
+	// Must be redeemed by the same organization and workspace, with the same request
+	// body (optionally extended by one appended `assistant` message whose content is
+	// the partial text — with any trailing whitespace stripped from the final text
+	// block — and paired server-tool blocks streamed before the refusal; the
+	// appended-assistant form is not available for requests with `output_format` set
+	// or forced `tool_choice`), on an eligible fallback model, on the same platform,
+	// and within 5 minutes of the refusal; a mismatch is a 400. A token minted
+	// mid-server-tool-loop whose partial content was continuable may only be redeemed
+	// with the appended-assistant form — if an exact-body retry is rejected with a 400
+	// saying the token must be redeemed by continuing the partial response, retry with
+	// the appended-assistant form instead.
+	//
+	// When the appended-assistant form is used on a model that otherwise disallows
+	// assistant-turn prefill, this token also authorizes that one prefill.
+	FallbackCreditToken BetaMessageNewParamsFallbackCreditTokenUnion `json:"fallback_credit_token,omitzero"`
+	// Opt-in server-side retry on one or more substitute models when the requested
+	// model declines for policy reasons. Tried in order: if the first entry also
+	// declines, the second is tried, and so on. Some models don't support fallbacks;
+	// on those models, a list of fallback models returns a 400 error. See
+	// [Server-side fallback](https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback#server-side-fallback).
+	// The string "default" requests the requested model's server-defined default
+	// fallback configuration. On a model that doesn't support fallbacks, the request
+	// runs on the requested model alone, so a declined request stays declined.
+	Fallbacks BetaFallbacksParamUnion `json:"fallbacks,omitzero"`
 	// The inference speed mode for this request. `"fast"` enables high
 	// output-tokens-per-second inference.
+	//
+	// Some models require the `fast-mode-2026-02-01` beta header for any `speed`
+	// value. See
+	// [fast mode](https://platform.claude.com/docs/en/build-with-claude/fast-mode) for
+	// which models.
 	//
 	// Any of "standard", "fast".
 	Speed BetaMessageNewParamsSpeed `json:"speed,omitzero"`
 	// Top-level cache control automatically applies a cache_control marker to the last
 	// cacheable block in the request.
 	CacheControl BetaCacheControlEphemeralParam `json:"cache_control,omitzero"`
+	// Compaction configuration.
+	//
+	// When set on `POST /v1/messages`, the request is a compaction request: the
+	// conversation in `messages` is summarized and the response holds only the
+	// resulting `compaction` block (`stop_reason` `"compaction"`), which later
+	// requests send first in `messages` in place of the messages it summarizes.
+	// `POST /v1/messages/count_tokens` accepts this parameter and ignores it: the
+	// count it returns is for the conversation in `messages` as sent. Cannot be
+	// combined with `context_management`.
+	Compaction BetaCompactionConfigUnionParam `json:"compaction,omitzero"`
 	// Context management configuration.
 	//
 	// This allows you to control how Claude manages context across multiple requests,
 	// such as whether to clear function results or not.
 	ContextManagement BetaContextManagementConfigParam `json:"context_management,omitzero"`
+	// Request-level diagnostics. Supply `previous_message_id` to have the response
+	// include `diagnostics.cache_miss_reason` explaining any prompt-cache divergence
+	// from that prior request.
+	Diagnostics BetaDiagnosticsParam `json:"diagnostics,omitzero"`
 	// MCP servers to be utilized in this request
 	MCPServers []BetaRequestMCPServerURLDefinitionParam `json:"mcp_servers,omitzero"`
 	// An object describing metadata about the request.
@@ -10727,7 +25771,8 @@ type BetaMessageNewParams struct {
 	// for this request.
 	//
 	// Anthropic offers different levels of service for your API requests. See
-	// [service-tiers](https://docs.claude.com/en/api/service-tiers) for details.
+	// [service-tiers](https://platform.claude.com/docs/en/api/service-tiers) for
+	// details.
 	//
 	// Any of "auto", "standard_only".
 	ServiceTier BetaMessageNewParamsServiceTier `json:"service_tier,omitzero"`
@@ -10745,17 +25790,18 @@ type BetaMessageNewParams struct {
 	//
 	// A system prompt is a way of providing context and instructions to Claude, such
 	// as specifying a particular goal or role. See our
-	// [guide to system prompts](https://docs.claude.com/en/docs/system-prompts).
+	// [guide to system prompts](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices#give-claude-a-role).
 	System []BetaTextBlockParam `json:"system,omitzero"`
-	// Configuration for enabling Claude's extended thinking.
+	// Configuration for Claude's thinking.
 	//
-	// When enabled, responses include `thinking` content blocks showing Claude's
-	// thinking process before the final answer. Requires a minimum budget of 1,024
-	// tokens and counts towards your `max_tokens` limit.
+	// With `{"type": "adaptive"}`, Claude decides when and how much to think. With
+	// `{"type": "enabled"}` (manual extended thinking), you set a `budget_tokens` of
+	// at least 1,024. Thinking tokens count toward your `max_tokens` limit.
 	//
-	// See
-	// [extended thinking](https://docs.claude.com/en/docs/build-with-claude/extended-thinking)
-	// for details.
+	// Which `type` values are accepted, and what happens when you omit `thinking`,
+	// depend on the model. See
+	// [thinking](https://platform.claude.com/docs/en/build-with-claude/thinking#configuring-thinking)
+	// for each model's behavior.
 	Thinking BetaThinkingConfigParamUnion `json:"thinking,omitzero"`
 	// How the model should use the provided tools. The model can use a specific tool,
 	// any available tool, decide by itself, or not use tools at all.
@@ -10769,38 +25815,36 @@ type BetaMessageNewParams struct {
 	//
 	// There are two types of tools: **client tools** and **server tools**. The
 	// behavior described below applies to client tools. For
-	// [server tools](https://docs.claude.com/en/docs/agents-and-tools/tool-use/overview#server-tools),
+	// [server tools](https://platform.claude.com/docs/en/agents-and-tools/tool-use/server-tools),
 	// see their individual documentation as each has its own behavior (e.g., the
-	// [web search tool](https://docs.claude.com/en/docs/agents-and-tools/tool-use/web-search-tool)).
+	// [web search tool](https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool)).
 	//
 	// Each tool definition includes:
 	//
-	//   - `name`: Name of the tool.
-	//   - `description`: Optional, but strongly-recommended description of the tool.
-	//   - `input_schema`: [JSON schema](https://json-schema.org/draft/2020-12) for the
-	//     tool `input` shape that the model will produce in `tool_use` output content
-	//     blocks.
+	// - `name`: Name of the tool.
+	// - `description`: Optional, but strongly-recommended description of the tool.
+	// - `input_schema`: [JSON schema](https://json-schema.org/draft/2020-12) for the
+	//   tool `input` shape that the model will produce in `tool_use` output content
+	//   blocks.
 	//
 	// For example, if you defined `tools` as:
 	//
 	// ```json
 	// [
-	//
-	//	{
-	//	  "name": "get_stock_price",
-	//	  "description": "Get the current stock price for a given ticker symbol.",
-	//	  "input_schema": {
-	//	    "type": "object",
-	//	    "properties": {
-	//	      "ticker": {
-	//	        "type": "string",
-	//	        "description": "The stock ticker symbol, e.g. AAPL for Apple Inc."
-	//	      }
-	//	    },
-	//	    "required": ["ticker"]
-	//	  }
-	//	}
-	//
+	//   {
+	//     "name": "get_stock_price",
+	//     "description": "Get the current stock price for a given ticker symbol.",
+	//     "input_schema": {
+	//       "type": "object",
+	//       "properties": {
+	//         "ticker": {
+	//           "type": "string",
+	//           "description": "The stock ticker symbol, e.g. AAPL for Apple Inc."
+	//         }
+	//       },
+	//       "required": ["ticker"]
+	//     }
+	//   }
 	// ]
 	// ```
 	//
@@ -10809,14 +25853,12 @@ type BetaMessageNewParams struct {
 	//
 	// ```json
 	// [
-	//
-	//	{
-	//	  "type": "tool_use",
-	//	  "id": "toolu_01D7FLrfh4GYq7yT1ULFeyMV",
-	//	  "name": "get_stock_price",
-	//	  "input": { "ticker": "^GSPC" }
-	//	}
-	//
+	//   {
+	//     "type": "tool_use",
+	//     "id": "toolu_01D7FLrfh4GYq7yT1ULFeyMV",
+	//     "name": "get_stock_price",
+	//     "input": { "ticker": "^GSPC" }
+	//   }
 	// ]
 	// ```
 	//
@@ -10826,13 +25868,11 @@ type BetaMessageNewParams struct {
 	//
 	// ```json
 	// [
-	//
-	//	{
-	//	  "type": "tool_result",
-	//	  "tool_use_id": "toolu_01D7FLrfh4GYq7yT1ULFeyMV",
-	//	  "content": "259.75 USD"
-	//	}
-	//
+	//   {
+	//     "type": "tool_result",
+	//     "tool_use_id": "toolu_01D7FLrfh4GYq7yT1ULFeyMV",
+	//     "content": "259.75 USD"
+	//   }
 	// ]
 	// ```
 	//
@@ -10840,7 +25880,9 @@ type BetaMessageNewParams struct {
 	// functions, or more generally whenever you want the model to produce a particular
 	// JSON structure of output.
 	//
-	// See our [guide](https://docs.claude.com/en/docs/tool-use) for more details.
+	// See our
+	// [guide](https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview)
+	// for more details.
 	Tools []BetaToolUnionParam `json:"tools,omitzero"`
 	// Optional header to specify the beta version(s) you want to use.
 	Betas []AnthropicBeta `header:"anthropic-beta,omitzero" json:"-"`
@@ -10880,11 +25922,37 @@ func (u *BetaMessageNewParamsContainerUnion) asAny() any {
 	return nil
 }
 
+// Only one field can be non-zero.
+//
+// Use [param.IsOmitted] to confirm if a field is set.
+type BetaMessageNewParamsFallbackCreditTokenUnion struct {
+	OfString              param.Opt[string]             `json:",omitzero,inline"`
+	OfFallbackCreditToken *BetaFallbackCreditTokenParam `json:",omitzero,inline"`
+	paramUnion
+}
+
+func (u BetaMessageNewParamsFallbackCreditTokenUnion) MarshalJSON() ([]byte, error) {
+	return param.MarshalUnion(u, u.OfString, u.OfFallbackCreditToken)
+}
+func (u *BetaMessageNewParamsFallbackCreditTokenUnion) UnmarshalJSON(data []byte) error {
+	return apijson.UnmarshalRoot(data, u)
+}
+
+func (u *BetaMessageNewParamsFallbackCreditTokenUnion) asAny() any {
+	if !param.IsOmitted(u.OfString) {
+		return &u.OfString.Value
+	} else if !param.IsOmitted(u.OfFallbackCreditToken) {
+		return u.OfFallbackCreditToken
+	}
+	return nil
+}
+
 // Determines whether to use priority capacity (if available) or standard capacity
 // for this request.
 //
 // Anthropic offers different levels of service for your API requests. See
-// [service-tiers](https://docs.claude.com/en/api/service-tiers) for details.
+// [service-tiers](https://platform.claude.com/docs/en/api/service-tiers) for
+// details.
 type BetaMessageNewParamsServiceTier string
 
 const (
@@ -10894,6 +25962,11 @@ const (
 
 // The inference speed mode for this request. `"fast"` enables high
 // output-tokens-per-second inference.
+//
+// Some models require the `fast-mode-2026-02-01` beta header for any `speed`
+// value. See
+// [fast mode](https://platform.claude.com/docs/en/build-with-claude/fast-mode) for
+// which models.
 type BetaMessageNewParamsSpeed string
 
 const (
@@ -10916,7 +25989,10 @@ type BetaMessageCountTokensParams struct {
 	//
 	// If the final message uses the `assistant` role, the response content will
 	// continue immediately from the content in that message. This can be used to
-	// constrain part of the model's response.
+	// constrain part of the model's response. This is called prefill. On models that
+	// don't support prefill, creating a message that ends with a partial `assistant`
+	// response returns a 400 error. See
+	// [Prefill not supported](https://platform.claude.com/docs/en/api/errors#prefill-not-supported).
 	//
 	// Example with a single `user` message:
 	//
@@ -10928,25 +26004,22 @@ type BetaMessageCountTokensParams struct {
 	//
 	// ```json
 	// [
-	//
-	//	{ "role": "user", "content": "Hello there." },
-	//	{ "role": "assistant", "content": "Hi, I'm Claude. How can I help you?" },
-	//	{ "role": "user", "content": "Can you explain LLMs in plain English?" }
-	//
+	//   { "role": "user", "content": "Hello there." },
+	//   { "role": "assistant", "content": "Hi, I'm Claude. How can I help you?" },
+	//   { "role": "user", "content": "Can you explain LLMs in plain English?" }
 	// ]
 	// ```
 	//
-	// Example with a partially-filled response from Claude:
+	// Example with a partially-filled response from Claude, for models that support
+	// prefill:
 	//
 	// ```json
 	// [
-	//
-	//	{
-	//	  "role": "user",
-	//	  "content": "What's the Greek name for Sun? (A) Sol (B) Helios (C) Sun"
-	//	},
-	//	{ "role": "assistant", "content": "The best answer is (" }
-	//
+	//   {
+	//     "role": "user",
+	//     "content": "What's the Greek name for Sun? (A) Sol (B) Helios (C) Sun"
+	//   },
+	//   { "role": "assistant", "content": "The best answer is (" }
 	// ]
 	// ```
 	//
@@ -10963,27 +26036,54 @@ type BetaMessageCountTokensParams struct {
 	// { "role": "user", "content": [{ "type": "text", "text": "Hello, Claude" }] }
 	// ```
 	//
-	// See [input examples](https://docs.claude.com/en/api/messages-examples).
+	// See
+	// [input examples](https://platform.claude.com/docs/en/build-with-claude/working-with-messages).
 	//
 	// Note that if you want to include a
-	// [system prompt](https://docs.claude.com/en/docs/system-prompts), you can use the
-	// top-level `system` parameter — there is no `"system"` role for input messages in
-	// the Messages API.
+	// [system prompt](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices#give-claude-a-role),
+	// you can use the top-level `system` parameter — there is no `"system"` role for
+	// input messages in the Messages API.
 	//
 	// There is a limit of 100,000 messages in a single request.
-	Messages []BetaMessageParam `json:"messages,omitzero,required"`
-	// The model that will complete your prompt.\n\nSee
-	// [models](https://docs.anthropic.com/en/docs/models-overview) for additional
+	Messages []BetaMessageParam `json:"messages,omitzero" api:"required"`
+	// The model that will complete your prompt.
+	//
+	// See [models](https://docs.anthropic.com/en/docs/models-overview) for additional
 	// details and options.
-	Model Model `json:"model,omitzero,required"`
+	Model Model `json:"model,omitzero" api:"required"`
+	// The user profile ID to attribute this request to. Use when acting on behalf of a
+	// party other than your organization. Requires the `user-profiles` beta header.
+	UserProfileID param.Opt[string] `header:"anthropic-user-profile-id,omitzero" json:"-"`
+	// Optional header to select the Workspace for this request. The value is a
+	// Workspace ID (for example, `wrkspc_011CZkZaBF1tNoB5wlCeusgy`).
+	//
+	// Only needed for credentials that can act on more than one Workspace. A
+	// credential that belongs to a specific Workspace may omit it; if sent, it must
+	// match that Workspace.
+	WorkspaceID param.Opt[string] `header:"anthropic-workspace-id,omitzero" json:"-"`
 	// The inference speed mode for this request. `"fast"` enables high
 	// output-tokens-per-second inference.
+	//
+	// Some models require the `fast-mode-2026-02-01` beta header for any `speed`
+	// value. See
+	// [fast mode](https://platform.claude.com/docs/en/build-with-claude/fast-mode) for
+	// which models.
 	//
 	// Any of "standard", "fast".
 	Speed BetaMessageCountTokensParamsSpeed `json:"speed,omitzero"`
 	// Top-level cache control automatically applies a cache_control marker to the last
 	// cacheable block in the request.
 	CacheControl BetaCacheControlEphemeralParam `json:"cache_control,omitzero"`
+	// Compaction configuration.
+	//
+	// When set on `POST /v1/messages`, the request is a compaction request: the
+	// conversation in `messages` is summarized and the response holds only the
+	// resulting `compaction` block (`stop_reason` `"compaction"`), which later
+	// requests send first in `messages` in place of the messages it summarizes.
+	// `POST /v1/messages/count_tokens` accepts this parameter and ignores it: the
+	// count it returns is for the conversation in `messages` as sent. Cannot be
+	// combined with `context_management`.
+	Compaction BetaCompactionConfigUnionParam `json:"compaction,omitzero"`
 	// Context management configuration.
 	//
 	// This allows you to control how Claude manages context across multiple requests,
@@ -11003,17 +26103,18 @@ type BetaMessageCountTokensParams struct {
 	//
 	// A system prompt is a way of providing context and instructions to Claude, such
 	// as specifying a particular goal or role. See our
-	// [guide to system prompts](https://docs.claude.com/en/docs/system-prompts).
+	// [guide to system prompts](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices#give-claude-a-role).
 	System BetaMessageCountTokensParamsSystemUnion `json:"system,omitzero"`
-	// Configuration for enabling Claude's extended thinking.
+	// Configuration for Claude's thinking.
 	//
-	// When enabled, responses include `thinking` content blocks showing Claude's
-	// thinking process before the final answer. Requires a minimum budget of 1,024
-	// tokens and counts towards your `max_tokens` limit.
+	// With `{"type": "adaptive"}`, Claude decides when and how much to think. With
+	// `{"type": "enabled"}` (manual extended thinking), you set a `budget_tokens` of
+	// at least 1,024. Thinking tokens count toward your `max_tokens` limit.
 	//
-	// See
-	// [extended thinking](https://docs.claude.com/en/docs/build-with-claude/extended-thinking)
-	// for details.
+	// Which `type` values are accepted, and what happens when you omit `thinking`,
+	// depend on the model. See
+	// [thinking](https://platform.claude.com/docs/en/build-with-claude/thinking#configuring-thinking)
+	// for each model's behavior.
 	Thinking BetaThinkingConfigParamUnion `json:"thinking,omitzero"`
 	// How the model should use the provided tools. The model can use a specific tool,
 	// any available tool, decide by itself, or not use tools at all.
@@ -11027,38 +26128,36 @@ type BetaMessageCountTokensParams struct {
 	//
 	// There are two types of tools: **client tools** and **server tools**. The
 	// behavior described below applies to client tools. For
-	// [server tools](https://docs.claude.com/en/docs/agents-and-tools/tool-use/overview#server-tools),
+	// [server tools](https://platform.claude.com/docs/en/agents-and-tools/tool-use/server-tools),
 	// see their individual documentation as each has its own behavior (e.g., the
-	// [web search tool](https://docs.claude.com/en/docs/agents-and-tools/tool-use/web-search-tool)).
+	// [web search tool](https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool)).
 	//
 	// Each tool definition includes:
 	//
-	//   - `name`: Name of the tool.
-	//   - `description`: Optional, but strongly-recommended description of the tool.
-	//   - `input_schema`: [JSON schema](https://json-schema.org/draft/2020-12) for the
-	//     tool `input` shape that the model will produce in `tool_use` output content
-	//     blocks.
+	// - `name`: Name of the tool.
+	// - `description`: Optional, but strongly-recommended description of the tool.
+	// - `input_schema`: [JSON schema](https://json-schema.org/draft/2020-12) for the
+	//   tool `input` shape that the model will produce in `tool_use` output content
+	//   blocks.
 	//
 	// For example, if you defined `tools` as:
 	//
 	// ```json
 	// [
-	//
-	//	{
-	//	  "name": "get_stock_price",
-	//	  "description": "Get the current stock price for a given ticker symbol.",
-	//	  "input_schema": {
-	//	    "type": "object",
-	//	    "properties": {
-	//	      "ticker": {
-	//	        "type": "string",
-	//	        "description": "The stock ticker symbol, e.g. AAPL for Apple Inc."
-	//	      }
-	//	    },
-	//	    "required": ["ticker"]
-	//	  }
-	//	}
-	//
+	//   {
+	//     "name": "get_stock_price",
+	//     "description": "Get the current stock price for a given ticker symbol.",
+	//     "input_schema": {
+	//       "type": "object",
+	//       "properties": {
+	//         "ticker": {
+	//           "type": "string",
+	//           "description": "The stock ticker symbol, e.g. AAPL for Apple Inc."
+	//         }
+	//       },
+	//       "required": ["ticker"]
+	//     }
+	//   }
 	// ]
 	// ```
 	//
@@ -11067,14 +26166,12 @@ type BetaMessageCountTokensParams struct {
 	//
 	// ```json
 	// [
-	//
-	//	{
-	//	  "type": "tool_use",
-	//	  "id": "toolu_01D7FLrfh4GYq7yT1ULFeyMV",
-	//	  "name": "get_stock_price",
-	//	  "input": { "ticker": "^GSPC" }
-	//	}
-	//
+	//   {
+	//     "type": "tool_use",
+	//     "id": "toolu_01D7FLrfh4GYq7yT1ULFeyMV",
+	//     "name": "get_stock_price",
+	//     "input": { "ticker": "^GSPC" }
+	//   }
 	// ]
 	// ```
 	//
@@ -11084,13 +26181,11 @@ type BetaMessageCountTokensParams struct {
 	//
 	// ```json
 	// [
-	//
-	//	{
-	//	  "type": "tool_result",
-	//	  "tool_use_id": "toolu_01D7FLrfh4GYq7yT1ULFeyMV",
-	//	  "content": "259.75 USD"
-	//	}
-	//
+	//   {
+	//     "type": "tool_result",
+	//     "tool_use_id": "toolu_01D7FLrfh4GYq7yT1ULFeyMV",
+	//     "content": "259.75 USD"
+	//   }
 	// ]
 	// ```
 	//
@@ -11098,7 +26193,9 @@ type BetaMessageCountTokensParams struct {
 	// functions, or more generally whenever you want the model to produce a particular
 	// JSON structure of output.
 	//
-	// See our [guide](https://docs.claude.com/en/docs/tool-use) for more details.
+	// See our
+	// [guide](https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview)
+	// for more details.
 	Tools []BetaMessageCountTokensParamsToolUnion `json:"tools,omitzero"`
 	// Optional header to specify the beta version(s) you want to use.
 	Betas []AnthropicBeta `header:"anthropic-beta,omitzero" json:"-"`
@@ -11115,6 +26212,11 @@ func (r *BetaMessageCountTokensParams) UnmarshalJSON(data []byte) error {
 
 // The inference speed mode for this request. `"fast"` enables high
 // output-tokens-per-second inference.
+//
+// Some models require the `fast-mode-2026-02-01` beta header for any `speed`
+// value. See
+// [fast mode](https://platform.claude.com/docs/en/build-with-claude/fast-mode) for
+// which models.
 type BetaMessageCountTokensParamsSpeed string
 
 const (
@@ -11157,11 +26259,14 @@ type BetaMessageCountTokensParamsToolUnion struct {
 	OfCodeExecutionTool20250522   *BetaCodeExecutionTool20250522Param   `json:",omitzero,inline"`
 	OfCodeExecutionTool20250825   *BetaCodeExecutionTool20250825Param   `json:",omitzero,inline"`
 	OfCodeExecutionTool20260120   *BetaCodeExecutionTool20260120Param   `json:",omitzero,inline"`
+	OfCodeExecutionTool20260521   *BetaCodeExecutionTool20260521Param   `json:",omitzero,inline"`
+	OfBrowserToolset20260801      *BetaBrowserToolset20260801Param      `json:",omitzero,inline"`
 	OfComputerUseTool20241022     *BetaToolComputerUse20241022Param     `json:",omitzero,inline"`
 	OfMemoryTool20250818          *BetaMemoryTool20250818Param          `json:",omitzero,inline"`
 	OfComputerUseTool20250124     *BetaToolComputerUse20250124Param     `json:",omitzero,inline"`
 	OfTextEditor20241022          *BetaToolTextEditor20241022Param      `json:",omitzero,inline"`
 	OfComputerUseTool20251124     *BetaToolComputerUse20251124Param     `json:",omitzero,inline"`
+	OfComputerToolset20260801     *BetaComputerToolset20260801Param     `json:",omitzero,inline"`
 	OfTextEditor20250124          *BetaToolTextEditor20250124Param      `json:",omitzero,inline"`
 	OfTextEditor20250429          *BetaToolTextEditor20250429Param      `json:",omitzero,inline"`
 	OfTextEditor20250728          *BetaToolTextEditor20250728Param      `json:",omitzero,inline"`
@@ -11169,6 +26274,10 @@ type BetaMessageCountTokensParamsToolUnion struct {
 	OfWebFetchTool20250910        *BetaWebFetchTool20250910Param        `json:",omitzero,inline"`
 	OfWebSearchTool20260209       *BetaWebSearchTool20260209Param       `json:",omitzero,inline"`
 	OfWebFetchTool20260209        *BetaWebFetchTool20260209Param        `json:",omitzero,inline"`
+	OfWebFetchTool20260309        *BetaWebFetchTool20260309Param        `json:",omitzero,inline"`
+	OfWebSearchTool20260318       *BetaWebSearchTool20260318Param       `json:",omitzero,inline"`
+	OfWebFetchTool20260318        *BetaWebFetchTool20260318Param        `json:",omitzero,inline"`
+	OfAdvisorTool20260301         *BetaAdvisorTool20260301Param         `json:",omitzero,inline"`
 	OfToolSearchToolBm25_20251119 *BetaToolSearchToolBm25_20251119Param `json:",omitzero,inline"`
 	OfToolSearchToolRegex20251119 *BetaToolSearchToolRegex20251119Param `json:",omitzero,inline"`
 	OfMCPToolset                  *BetaMCPToolsetParam                  `json:",omitzero,inline"`
@@ -11182,11 +26291,14 @@ func (u BetaMessageCountTokensParamsToolUnion) MarshalJSON() ([]byte, error) {
 		u.OfCodeExecutionTool20250522,
 		u.OfCodeExecutionTool20250825,
 		u.OfCodeExecutionTool20260120,
+		u.OfCodeExecutionTool20260521,
+		u.OfBrowserToolset20260801,
 		u.OfComputerUseTool20241022,
 		u.OfMemoryTool20250818,
 		u.OfComputerUseTool20250124,
 		u.OfTextEditor20241022,
 		u.OfComputerUseTool20251124,
+		u.OfComputerToolset20260801,
 		u.OfTextEditor20250124,
 		u.OfTextEditor20250429,
 		u.OfTextEditor20250728,
@@ -11194,6 +26306,10 @@ func (u BetaMessageCountTokensParamsToolUnion) MarshalJSON() ([]byte, error) {
 		u.OfWebFetchTool20250910,
 		u.OfWebSearchTool20260209,
 		u.OfWebFetchTool20260209,
+		u.OfWebFetchTool20260309,
+		u.OfWebSearchTool20260318,
+		u.OfWebFetchTool20260318,
+		u.OfAdvisorTool20260301,
 		u.OfToolSearchToolBm25_20251119,
 		u.OfToolSearchToolRegex20251119,
 		u.OfMCPToolset)
@@ -11215,6 +26331,10 @@ func (u *BetaMessageCountTokensParamsToolUnion) asAny() any {
 		return u.OfCodeExecutionTool20250825
 	} else if !param.IsOmitted(u.OfCodeExecutionTool20260120) {
 		return u.OfCodeExecutionTool20260120
+	} else if !param.IsOmitted(u.OfCodeExecutionTool20260521) {
+		return u.OfCodeExecutionTool20260521
+	} else if !param.IsOmitted(u.OfBrowserToolset20260801) {
+		return u.OfBrowserToolset20260801
 	} else if !param.IsOmitted(u.OfComputerUseTool20241022) {
 		return u.OfComputerUseTool20241022
 	} else if !param.IsOmitted(u.OfMemoryTool20250818) {
@@ -11225,6 +26345,8 @@ func (u *BetaMessageCountTokensParamsToolUnion) asAny() any {
 		return u.OfTextEditor20241022
 	} else if !param.IsOmitted(u.OfComputerUseTool20251124) {
 		return u.OfComputerUseTool20251124
+	} else if !param.IsOmitted(u.OfComputerToolset20260801) {
+		return u.OfComputerToolset20260801
 	} else if !param.IsOmitted(u.OfTextEditor20250124) {
 		return u.OfTextEditor20250124
 	} else if !param.IsOmitted(u.OfTextEditor20250429) {
@@ -11239,6 +26361,14 @@ func (u *BetaMessageCountTokensParamsToolUnion) asAny() any {
 		return u.OfWebSearchTool20260209
 	} else if !param.IsOmitted(u.OfWebFetchTool20260209) {
 		return u.OfWebFetchTool20260209
+	} else if !param.IsOmitted(u.OfWebFetchTool20260309) {
+		return u.OfWebFetchTool20260309
+	} else if !param.IsOmitted(u.OfWebSearchTool20260318) {
+		return u.OfWebSearchTool20260318
+	} else if !param.IsOmitted(u.OfWebFetchTool20260318) {
+		return u.OfWebFetchTool20260318
+	} else if !param.IsOmitted(u.OfAdvisorTool20260301) {
+		return u.OfAdvisorTool20260301
 	} else if !param.IsOmitted(u.OfToolSearchToolBm25_20251119) {
 		return u.OfToolSearchToolBm25_20251119
 	} else if !param.IsOmitted(u.OfToolSearchToolRegex20251119) {
@@ -11290,17 +26420,33 @@ func (u BetaMessageCountTokensParamsToolUnion) GetMaxCharacters() *int64 {
 }
 
 // Returns a pointer to the underlying variant's property, if present.
-func (u BetaMessageCountTokensParamsToolUnion) GetMCPServerName() *string {
-	if vt := u.OfMCPToolset; vt != nil {
-		return &vt.MCPServerName
+func (u BetaMessageCountTokensParamsToolUnion) GetModel() *Model {
+	if vt := u.OfAdvisorTool20260301; vt != nil {
+		return &vt.Model
 	}
 	return nil
 }
 
 // Returns a pointer to the underlying variant's property, if present.
-func (u BetaMessageCountTokensParamsToolUnion) GetConfigs() map[string]BetaMCPToolConfigParam {
+func (u BetaMessageCountTokensParamsToolUnion) GetCaching() *BetaCacheControlEphemeralParam {
+	if vt := u.OfAdvisorTool20260301; vt != nil {
+		return &vt.Caching
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u BetaMessageCountTokensParamsToolUnion) GetMaxTokens() *int64 {
+	if vt := u.OfAdvisorTool20260301; vt != nil && vt.MaxTokens.Valid() {
+		return &vt.MaxTokens.Value
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u BetaMessageCountTokensParamsToolUnion) GetMCPServerName() *string {
 	if vt := u.OfMCPToolset; vt != nil {
-		return vt.Configs
+		return &vt.MCPServerName
 	}
 	return nil
 }
@@ -11314,47 +26460,65 @@ func (u BetaMessageCountTokensParamsToolUnion) GetDefaultConfig() *BetaMCPToolDe
 }
 
 // Returns a pointer to the underlying variant's property, if present.
+func (u BetaMessageCountTokensParamsToolUnion) GetTools() []BetaMCPToolParam {
+	if vt := u.OfMCPToolset; vt != nil {
+		return vt.Tools
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
 func (u BetaMessageCountTokensParamsToolUnion) GetName() *string {
 	if vt := u.OfTool; vt != nil {
 		return (*string)(&vt.Name)
 	} else if vt := u.OfBashTool20241022; vt != nil {
-		return (*string)(&vt.Name)
+		return paramutil.AddrOrDefault(vt.Name)
 	} else if vt := u.OfBashTool20250124; vt != nil {
-		return (*string)(&vt.Name)
+		return paramutil.AddrOrDefault(vt.Name)
 	} else if vt := u.OfCodeExecutionTool20250522; vt != nil {
-		return (*string)(&vt.Name)
+		return paramutil.AddrOrDefault(vt.Name)
 	} else if vt := u.OfCodeExecutionTool20250825; vt != nil {
-		return (*string)(&vt.Name)
+		return paramutil.AddrOrDefault(vt.Name)
 	} else if vt := u.OfCodeExecutionTool20260120; vt != nil {
-		return (*string)(&vt.Name)
+		return paramutil.AddrOrDefault(vt.Name)
+	} else if vt := u.OfCodeExecutionTool20260521; vt != nil {
+		return paramutil.AddrOrDefault(vt.Name)
 	} else if vt := u.OfComputerUseTool20241022; vt != nil {
-		return (*string)(&vt.Name)
+		return paramutil.AddrOrDefault(vt.Name)
 	} else if vt := u.OfMemoryTool20250818; vt != nil {
-		return (*string)(&vt.Name)
+		return paramutil.AddrOrDefault(vt.Name)
 	} else if vt := u.OfComputerUseTool20250124; vt != nil {
-		return (*string)(&vt.Name)
+		return paramutil.AddrOrDefault(vt.Name)
 	} else if vt := u.OfTextEditor20241022; vt != nil {
-		return (*string)(&vt.Name)
+		return paramutil.AddrOrDefault(vt.Name)
 	} else if vt := u.OfComputerUseTool20251124; vt != nil {
-		return (*string)(&vt.Name)
+		return paramutil.AddrOrDefault(vt.Name)
 	} else if vt := u.OfTextEditor20250124; vt != nil {
-		return (*string)(&vt.Name)
+		return paramutil.AddrOrDefault(vt.Name)
 	} else if vt := u.OfTextEditor20250429; vt != nil {
-		return (*string)(&vt.Name)
+		return paramutil.AddrOrDefault(vt.Name)
 	} else if vt := u.OfTextEditor20250728; vt != nil {
-		return (*string)(&vt.Name)
+		return paramutil.AddrOrDefault(vt.Name)
 	} else if vt := u.OfWebSearchTool20250305; vt != nil {
-		return (*string)(&vt.Name)
+		return paramutil.AddrOrDefault(vt.Name)
 	} else if vt := u.OfWebFetchTool20250910; vt != nil {
-		return (*string)(&vt.Name)
+		return paramutil.AddrOrDefault(vt.Name)
 	} else if vt := u.OfWebSearchTool20260209; vt != nil {
-		return (*string)(&vt.Name)
+		return paramutil.AddrOrDefault(vt.Name)
 	} else if vt := u.OfWebFetchTool20260209; vt != nil {
-		return (*string)(&vt.Name)
+		return paramutil.AddrOrDefault(vt.Name)
+	} else if vt := u.OfWebFetchTool20260309; vt != nil {
+		return paramutil.AddrOrDefault(vt.Name)
+	} else if vt := u.OfWebSearchTool20260318; vt != nil {
+		return paramutil.AddrOrDefault(vt.Name)
+	} else if vt := u.OfWebFetchTool20260318; vt != nil {
+		return paramutil.AddrOrDefault(vt.Name)
+	} else if vt := u.OfAdvisorTool20260301; vt != nil {
+		return paramutil.AddrOrDefault(vt.Name)
 	} else if vt := u.OfToolSearchToolBm25_20251119; vt != nil {
-		return (*string)(&vt.Name)
+		return paramutil.AddrOrDefault(vt.Name)
 	} else if vt := u.OfToolSearchToolRegex20251119; vt != nil {
-		return (*string)(&vt.Name)
+		return paramutil.AddrOrDefault(vt.Name)
 	}
 	return nil
 }
@@ -11372,6 +26536,8 @@ func (u BetaMessageCountTokensParamsToolUnion) GetDeferLoading() *bool {
 	} else if vt := u.OfCodeExecutionTool20250825; vt != nil && vt.DeferLoading.Valid() {
 		return &vt.DeferLoading.Value
 	} else if vt := u.OfCodeExecutionTool20260120; vt != nil && vt.DeferLoading.Valid() {
+		return &vt.DeferLoading.Value
+	} else if vt := u.OfCodeExecutionTool20260521; vt != nil && vt.DeferLoading.Valid() {
 		return &vt.DeferLoading.Value
 	} else if vt := u.OfComputerUseTool20241022; vt != nil && vt.DeferLoading.Valid() {
 		return &vt.DeferLoading.Value
@@ -11397,6 +26563,14 @@ func (u BetaMessageCountTokensParamsToolUnion) GetDeferLoading() *bool {
 		return &vt.DeferLoading.Value
 	} else if vt := u.OfWebFetchTool20260209; vt != nil && vt.DeferLoading.Valid() {
 		return &vt.DeferLoading.Value
+	} else if vt := u.OfWebFetchTool20260309; vt != nil && vt.DeferLoading.Valid() {
+		return &vt.DeferLoading.Value
+	} else if vt := u.OfWebSearchTool20260318; vt != nil && vt.DeferLoading.Valid() {
+		return &vt.DeferLoading.Value
+	} else if vt := u.OfWebFetchTool20260318; vt != nil && vt.DeferLoading.Valid() {
+		return &vt.DeferLoading.Value
+	} else if vt := u.OfAdvisorTool20260301; vt != nil && vt.DeferLoading.Valid() {
+		return &vt.DeferLoading.Value
 	} else if vt := u.OfToolSearchToolBm25_20251119; vt != nil && vt.DeferLoading.Valid() {
 		return &vt.DeferLoading.Value
 	} else if vt := u.OfToolSearchToolRegex20251119; vt != nil && vt.DeferLoading.Valid() {
@@ -11418,6 +26592,8 @@ func (u BetaMessageCountTokensParamsToolUnion) GetStrict() *bool {
 	} else if vt := u.OfCodeExecutionTool20250825; vt != nil && vt.Strict.Valid() {
 		return &vt.Strict.Value
 	} else if vt := u.OfCodeExecutionTool20260120; vt != nil && vt.Strict.Valid() {
+		return &vt.Strict.Value
+	} else if vt := u.OfCodeExecutionTool20260521; vt != nil && vt.Strict.Valid() {
 		return &vt.Strict.Value
 	} else if vt := u.OfComputerUseTool20241022; vt != nil && vt.Strict.Valid() {
 		return &vt.Strict.Value
@@ -11443,6 +26619,14 @@ func (u BetaMessageCountTokensParamsToolUnion) GetStrict() *bool {
 		return &vt.Strict.Value
 	} else if vt := u.OfWebFetchTool20260209; vt != nil && vt.Strict.Valid() {
 		return &vt.Strict.Value
+	} else if vt := u.OfWebFetchTool20260309; vt != nil && vt.Strict.Valid() {
+		return &vt.Strict.Value
+	} else if vt := u.OfWebSearchTool20260318; vt != nil && vt.Strict.Valid() {
+		return &vt.Strict.Value
+	} else if vt := u.OfWebFetchTool20260318; vt != nil && vt.Strict.Valid() {
+		return &vt.Strict.Value
+	} else if vt := u.OfAdvisorTool20260301; vt != nil && vt.Strict.Valid() {
+		return &vt.Strict.Value
 	} else if vt := u.OfToolSearchToolBm25_20251119; vt != nil && vt.Strict.Valid() {
 		return &vt.Strict.Value
 	} else if vt := u.OfToolSearchToolRegex20251119; vt != nil && vt.Strict.Valid() {
@@ -11456,45 +26640,59 @@ func (u BetaMessageCountTokensParamsToolUnion) GetType() *string {
 	if vt := u.OfTool; vt != nil {
 		return (*string)(&vt.Type)
 	} else if vt := u.OfBashTool20241022; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfBashTool20250124; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfCodeExecutionTool20250522; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfCodeExecutionTool20250825; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfCodeExecutionTool20260120; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
+	} else if vt := u.OfCodeExecutionTool20260521; vt != nil {
+		return paramutil.AddrOrDefault(vt.Type)
+	} else if vt := u.OfBrowserToolset20260801; vt != nil {
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfComputerUseTool20241022; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfMemoryTool20250818; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfComputerUseTool20250124; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfTextEditor20241022; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfComputerUseTool20251124; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
+	} else if vt := u.OfComputerToolset20260801; vt != nil {
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfTextEditor20250124; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfTextEditor20250429; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfTextEditor20250728; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfWebSearchTool20250305; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfWebFetchTool20250910; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfWebSearchTool20260209; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfWebFetchTool20260209; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
+	} else if vt := u.OfWebFetchTool20260309; vt != nil {
+		return paramutil.AddrOrDefault(vt.Type)
+	} else if vt := u.OfWebSearchTool20260318; vt != nil {
+		return paramutil.AddrOrDefault(vt.Type)
+	} else if vt := u.OfWebFetchTool20260318; vt != nil {
+		return paramutil.AddrOrDefault(vt.Type)
+	} else if vt := u.OfAdvisorTool20260301; vt != nil {
+		return paramutil.AddrOrDefault(vt.Type)
 	} else if vt := u.OfToolSearchToolBm25_20251119; vt != nil {
 		return (*string)(&vt.Type)
 	} else if vt := u.OfToolSearchToolRegex20251119; vt != nil {
 		return (*string)(&vt.Type)
 	} else if vt := u.OfMCPToolset; vt != nil {
-		return (*string)(&vt.Type)
+		return paramutil.AddrOrDefault(vt.Type)
 	}
 	return nil
 }
@@ -11545,6 +26743,14 @@ func (u BetaMessageCountTokensParamsToolUnion) GetMaxUses() *int64 {
 		return &vt.MaxUses.Value
 	} else if vt := u.OfWebFetchTool20260209; vt != nil && vt.MaxUses.Valid() {
 		return &vt.MaxUses.Value
+	} else if vt := u.OfWebFetchTool20260309; vt != nil && vt.MaxUses.Valid() {
+		return &vt.MaxUses.Value
+	} else if vt := u.OfWebSearchTool20260318; vt != nil && vt.MaxUses.Valid() {
+		return &vt.MaxUses.Value
+	} else if vt := u.OfWebFetchTool20260318; vt != nil && vt.MaxUses.Valid() {
+		return &vt.MaxUses.Value
+	} else if vt := u.OfAdvisorTool20260301; vt != nil && vt.MaxUses.Valid() {
+		return &vt.MaxUses.Value
 	}
 	return nil
 }
@@ -11555,6 +26761,30 @@ func (u BetaMessageCountTokensParamsToolUnion) GetMaxContentTokens() *int64 {
 		return &vt.MaxContentTokens.Value
 	} else if vt := u.OfWebFetchTool20260209; vt != nil && vt.MaxContentTokens.Valid() {
 		return &vt.MaxContentTokens.Value
+	} else if vt := u.OfWebFetchTool20260309; vt != nil && vt.MaxContentTokens.Valid() {
+		return &vt.MaxContentTokens.Value
+	} else if vt := u.OfWebFetchTool20260318; vt != nil && vt.MaxContentTokens.Valid() {
+		return &vt.MaxContentTokens.Value
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u BetaMessageCountTokensParamsToolUnion) GetUseCache() *bool {
+	if vt := u.OfWebFetchTool20260309; vt != nil && vt.UseCache.Valid() {
+		return &vt.UseCache.Value
+	} else if vt := u.OfWebFetchTool20260318; vt != nil && vt.UseCache.Valid() {
+		return &vt.UseCache.Value
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u BetaMessageCountTokensParamsToolUnion) GetResponseInclusion() *string {
+	if vt := u.OfWebSearchTool20260318; vt != nil {
+		return (*string)(&vt.ResponseInclusion)
+	} else if vt := u.OfWebFetchTool20260318; vt != nil {
+		return (*string)(&vt.ResponseInclusion)
 	}
 	return nil
 }
@@ -11573,6 +26803,8 @@ func (u BetaMessageCountTokensParamsToolUnion) GetAllowedCallers() []string {
 	} else if vt := u.OfCodeExecutionTool20250825; vt != nil {
 		return vt.AllowedCallers
 	} else if vt := u.OfCodeExecutionTool20260120; vt != nil {
+		return vt.AllowedCallers
+	} else if vt := u.OfCodeExecutionTool20260521; vt != nil {
 		return vt.AllowedCallers
 	} else if vt := u.OfComputerUseTool20241022; vt != nil {
 		return vt.AllowedCallers
@@ -11597,6 +26829,14 @@ func (u BetaMessageCountTokensParamsToolUnion) GetAllowedCallers() []string {
 	} else if vt := u.OfWebSearchTool20260209; vt != nil {
 		return vt.AllowedCallers
 	} else if vt := u.OfWebFetchTool20260209; vt != nil {
+		return vt.AllowedCallers
+	} else if vt := u.OfWebFetchTool20260309; vt != nil {
+		return vt.AllowedCallers
+	} else if vt := u.OfWebSearchTool20260318; vt != nil {
+		return vt.AllowedCallers
+	} else if vt := u.OfWebFetchTool20260318; vt != nil {
+		return vt.AllowedCallers
+	} else if vt := u.OfAdvisorTool20260301; vt != nil {
 		return vt.AllowedCallers
 	} else if vt := u.OfToolSearchToolBm25_20251119; vt != nil {
 		return vt.AllowedCallers
@@ -11620,6 +26860,10 @@ func (u BetaMessageCountTokensParamsToolUnion) GetCacheControl() *BetaCacheContr
 		return &vt.CacheControl
 	} else if vt := u.OfCodeExecutionTool20260120; vt != nil {
 		return &vt.CacheControl
+	} else if vt := u.OfCodeExecutionTool20260521; vt != nil {
+		return &vt.CacheControl
+	} else if vt := u.OfBrowserToolset20260801; vt != nil {
+		return &vt.CacheControl
 	} else if vt := u.OfComputerUseTool20241022; vt != nil {
 		return &vt.CacheControl
 	} else if vt := u.OfMemoryTool20250818; vt != nil {
@@ -11629,6 +26873,8 @@ func (u BetaMessageCountTokensParamsToolUnion) GetCacheControl() *BetaCacheContr
 	} else if vt := u.OfTextEditor20241022; vt != nil {
 		return &vt.CacheControl
 	} else if vt := u.OfComputerUseTool20251124; vt != nil {
+		return &vt.CacheControl
+	} else if vt := u.OfComputerToolset20260801; vt != nil {
 		return &vt.CacheControl
 	} else if vt := u.OfTextEditor20250124; vt != nil {
 		return &vt.CacheControl
@@ -11643,6 +26889,14 @@ func (u BetaMessageCountTokensParamsToolUnion) GetCacheControl() *BetaCacheContr
 	} else if vt := u.OfWebSearchTool20260209; vt != nil {
 		return &vt.CacheControl
 	} else if vt := u.OfWebFetchTool20260209; vt != nil {
+		return &vt.CacheControl
+	} else if vt := u.OfWebFetchTool20260309; vt != nil {
+		return &vt.CacheControl
+	} else if vt := u.OfWebSearchTool20260318; vt != nil {
+		return &vt.CacheControl
+	} else if vt := u.OfWebFetchTool20260318; vt != nil {
+		return &vt.CacheControl
+	} else if vt := u.OfAdvisorTool20260301; vt != nil {
 		return &vt.CacheControl
 	} else if vt := u.OfToolSearchToolBm25_20251119; vt != nil {
 		return &vt.CacheControl
@@ -11683,6 +26937,963 @@ func (u BetaMessageCountTokensParamsToolUnion) GetInputExamples() []map[string]a
 	return nil
 }
 
+// Returns a subunion which exports methods to access subproperties
+//
+// Or use AsAny() to get the underlying value
+func (u BetaMessageCountTokensParamsToolUnion) GetConfigs() (res betaMessageCountTokensParamsToolUnionConfigs) {
+	if vt := u.OfBrowserToolset20260801; vt != nil {
+		res.any = &vt.Configs
+	} else if vt := u.OfComputerToolset20260801; vt != nil {
+		res.any = &vt.Configs
+	} else if vt := u.OfMCPToolset; vt != nil {
+		res.any = &vt.Configs
+	}
+	return
+}
+
+// Can have the runtime types [*BetaBrowserToolsetConfigsParam],
+// [*BetaComputerToolsetConfigsParam], [\*map[string]BetaMCPToolConfigParam]
+type betaMessageCountTokensParamsToolUnionConfigs struct{ any }
+
+// Use the following switch statement to get the type of the union:
+//
+//	switch u.AsAny().(type) {
+//	case *anthropic.BetaBrowserToolsetConfigsParam:
+//	case *anthropic.BetaComputerToolsetConfigsParam:
+//	case *map[string]anthropic.BetaMCPToolConfigParam:
+//	default:
+//	    fmt.Errorf("not present")
+//	}
+func (u betaMessageCountTokensParamsToolUnionConfigs) AsAny() any { return u.any }
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaMessageCountTokensParamsToolUnionConfigs) GetCloseTab() *BetaBrowserCloseTabConfigParam {
+	switch vt := u.any.(type) {
+	case *BetaBrowserToolsetConfigsParam:
+		return &vt.CloseTab
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaMessageCountTokensParamsToolUnionConfigs) GetFileUpload() *BetaBrowserFileUploadConfigParam {
+	switch vt := u.any.(type) {
+	case *BetaBrowserToolsetConfigsParam:
+		return &vt.FileUpload
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaMessageCountTokensParamsToolUnionConfigs) GetFind() *BetaBrowserFindConfigParam {
+	switch vt := u.any.(type) {
+	case *BetaBrowserToolsetConfigsParam:
+		return &vt.Find
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaMessageCountTokensParamsToolUnionConfigs) GetFormInput() *BetaBrowserFormInputConfigParam {
+	switch vt := u.any.(type) {
+	case *BetaBrowserToolsetConfigsParam:
+		return &vt.FormInput
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaMessageCountTokensParamsToolUnionConfigs) GetGetPageText() *BetaBrowserGetPageTextConfigParam {
+	switch vt := u.any.(type) {
+	case *BetaBrowserToolsetConfigsParam:
+		return &vt.GetPageText
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaMessageCountTokensParamsToolUnionConfigs) GetHover() *BetaBrowserHoverConfigParam {
+	switch vt := u.any.(type) {
+	case *BetaBrowserToolsetConfigsParam:
+		return &vt.Hover
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaMessageCountTokensParamsToolUnionConfigs) GetJavascriptExec() *BetaBrowserJavascriptExecConfigParam {
+	switch vt := u.any.(type) {
+	case *BetaBrowserToolsetConfigsParam:
+		return &vt.JavascriptExec
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaMessageCountTokensParamsToolUnionConfigs) GetListTabs() *BetaBrowserListTabsConfigParam {
+	switch vt := u.any.(type) {
+	case *BetaBrowserToolsetConfigsParam:
+		return &vt.ListTabs
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaMessageCountTokensParamsToolUnionConfigs) GetNavigate() *BetaBrowserNavigateConfigParam {
+	switch vt := u.any.(type) {
+	case *BetaBrowserToolsetConfigsParam:
+		return &vt.Navigate
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaMessageCountTokensParamsToolUnionConfigs) GetNewTab() *BetaBrowserNewTabConfigParam {
+	switch vt := u.any.(type) {
+	case *BetaBrowserToolsetConfigsParam:
+		return &vt.NewTab
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaMessageCountTokensParamsToolUnionConfigs) GetReadConsole() *BetaBrowserReadConsoleConfigParam {
+	switch vt := u.any.(type) {
+	case *BetaBrowserToolsetConfigsParam:
+		return &vt.ReadConsole
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaMessageCountTokensParamsToolUnionConfigs) GetReadNetwork() *BetaBrowserReadNetworkConfigParam {
+	switch vt := u.any.(type) {
+	case *BetaBrowserToolsetConfigsParam:
+		return &vt.ReadNetwork
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaMessageCountTokensParamsToolUnionConfigs) GetReadPage() *BetaBrowserReadPageConfigParam {
+	switch vt := u.any.(type) {
+	case *BetaBrowserToolsetConfigsParam:
+		return &vt.ReadPage
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaMessageCountTokensParamsToolUnionConfigs) GetScrollTo() *BetaBrowserScrollToConfigParam {
+	switch vt := u.any.(type) {
+	case *BetaBrowserToolsetConfigsParam:
+		return &vt.ScrollTo
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaMessageCountTokensParamsToolUnionConfigs) GetSwitchTab() *BetaBrowserSwitchTabConfigParam {
+	switch vt := u.any.(type) {
+	case *BetaBrowserToolsetConfigsParam:
+		return &vt.SwitchTab
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaMessageCountTokensParamsToolUnionConfigs) GetCursorPosition() *BetaComputerCursorPositionConfigParam {
+	switch vt := u.any.(type) {
+	case *BetaComputerToolsetConfigsParam:
+		return &vt.CursorPosition
+	}
+	return nil
+}
+
+// Returns a subunion which exports methods to access subproperties
+//
+// Or use AsAny() to get the underlying value
+func (u betaMessageCountTokensParamsToolUnionConfigs) GetDoubleClick() (res betaMessageCountTokensParamsToolUnionConfigsDoubleClick) {
+	switch vt := u.any.(type) {
+	case *BetaBrowserToolsetConfigsParam:
+		res.any = &vt.DoubleClick
+	case *BetaComputerToolsetConfigsParam:
+		res.any = &vt.DoubleClick
+	}
+	return res
+}
+
+// Can have the runtime types [*BetaBrowserDoubleClickConfigParam],
+// [*BetaComputerDoubleClickConfigParam]
+type betaMessageCountTokensParamsToolUnionConfigsDoubleClick struct{ any }
+
+// Use the following switch statement to get the type of the union:
+//
+//	switch u.AsAny().(type) {
+//	case *anthropic.BetaBrowserDoubleClickConfigParam:
+//	case *anthropic.BetaComputerDoubleClickConfigParam:
+//	default:
+//	    fmt.Errorf("not present")
+//	}
+func (u betaMessageCountTokensParamsToolUnionConfigsDoubleClick) AsAny() any { return u.any }
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaMessageCountTokensParamsToolUnionConfigsDoubleClick) GetDeferLoading() *bool {
+	switch vt := u.any.(type) {
+	case *BetaBrowserDoubleClickConfigParam:
+		return paramutil.AddrIfPresent(vt.DeferLoading)
+	case *BetaComputerDoubleClickConfigParam:
+		return paramutil.AddrIfPresent(vt.DeferLoading)
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaMessageCountTokensParamsToolUnionConfigsDoubleClick) GetEnabled() *bool {
+	switch vt := u.any.(type) {
+	case *BetaBrowserDoubleClickConfigParam:
+		return paramutil.AddrIfPresent(vt.Enabled)
+	case *BetaComputerDoubleClickConfigParam:
+		return paramutil.AddrIfPresent(vt.Enabled)
+	}
+	return nil
+}
+
+// Returns a subunion which exports methods to access subproperties
+//
+// Or use AsAny() to get the underlying value
+func (u betaMessageCountTokensParamsToolUnionConfigs) GetHoldKey() (res betaMessageCountTokensParamsToolUnionConfigsHoldKey) {
+	switch vt := u.any.(type) {
+	case *BetaBrowserToolsetConfigsParam:
+		res.any = &vt.HoldKey
+	case *BetaComputerToolsetConfigsParam:
+		res.any = &vt.HoldKey
+	}
+	return res
+}
+
+// Can have the runtime types [*BetaBrowserHoldKeyConfigParam],
+// [*BetaComputerHoldKeyConfigParam]
+type betaMessageCountTokensParamsToolUnionConfigsHoldKey struct{ any }
+
+// Use the following switch statement to get the type of the union:
+//
+//	switch u.AsAny().(type) {
+//	case *anthropic.BetaBrowserHoldKeyConfigParam:
+//	case *anthropic.BetaComputerHoldKeyConfigParam:
+//	default:
+//	    fmt.Errorf("not present")
+//	}
+func (u betaMessageCountTokensParamsToolUnionConfigsHoldKey) AsAny() any { return u.any }
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaMessageCountTokensParamsToolUnionConfigsHoldKey) GetDeferLoading() *bool {
+	switch vt := u.any.(type) {
+	case *BetaBrowserHoldKeyConfigParam:
+		return paramutil.AddrIfPresent(vt.DeferLoading)
+	case *BetaComputerHoldKeyConfigParam:
+		return paramutil.AddrIfPresent(vt.DeferLoading)
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaMessageCountTokensParamsToolUnionConfigsHoldKey) GetEnabled() *bool {
+	switch vt := u.any.(type) {
+	case *BetaBrowserHoldKeyConfigParam:
+		return paramutil.AddrIfPresent(vt.Enabled)
+	case *BetaComputerHoldKeyConfigParam:
+		return paramutil.AddrIfPresent(vt.Enabled)
+	}
+	return nil
+}
+
+// Returns a subunion which exports methods to access subproperties
+//
+// Or use AsAny() to get the underlying value
+func (u betaMessageCountTokensParamsToolUnionConfigs) GetKey() (res betaMessageCountTokensParamsToolUnionConfigsKey) {
+	switch vt := u.any.(type) {
+	case *BetaBrowserToolsetConfigsParam:
+		res.any = &vt.Key
+	case *BetaComputerToolsetConfigsParam:
+		res.any = &vt.Key
+	}
+	return res
+}
+
+// Can have the runtime types [*BetaBrowserKeyConfigParam],
+// [*BetaComputerKeyConfigParam]
+type betaMessageCountTokensParamsToolUnionConfigsKey struct{ any }
+
+// Use the following switch statement to get the type of the union:
+//
+//	switch u.AsAny().(type) {
+//	case *anthropic.BetaBrowserKeyConfigParam:
+//	case *anthropic.BetaComputerKeyConfigParam:
+//	default:
+//	    fmt.Errorf("not present")
+//	}
+func (u betaMessageCountTokensParamsToolUnionConfigsKey) AsAny() any { return u.any }
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaMessageCountTokensParamsToolUnionConfigsKey) GetDeferLoading() *bool {
+	switch vt := u.any.(type) {
+	case *BetaBrowserKeyConfigParam:
+		return paramutil.AddrIfPresent(vt.DeferLoading)
+	case *BetaComputerKeyConfigParam:
+		return paramutil.AddrIfPresent(vt.DeferLoading)
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaMessageCountTokensParamsToolUnionConfigsKey) GetEnabled() *bool {
+	switch vt := u.any.(type) {
+	case *BetaBrowserKeyConfigParam:
+		return paramutil.AddrIfPresent(vt.Enabled)
+	case *BetaComputerKeyConfigParam:
+		return paramutil.AddrIfPresent(vt.Enabled)
+	}
+	return nil
+}
+
+// Returns a subunion which exports methods to access subproperties
+//
+// Or use AsAny() to get the underlying value
+func (u betaMessageCountTokensParamsToolUnionConfigs) GetLeftClick() (res betaMessageCountTokensParamsToolUnionConfigsLeftClick) {
+	switch vt := u.any.(type) {
+	case *BetaBrowserToolsetConfigsParam:
+		res.any = &vt.LeftClick
+	case *BetaComputerToolsetConfigsParam:
+		res.any = &vt.LeftClick
+	}
+	return res
+}
+
+// Can have the runtime types [*BetaBrowserLeftClickConfigParam],
+// [*BetaComputerLeftClickConfigParam]
+type betaMessageCountTokensParamsToolUnionConfigsLeftClick struct{ any }
+
+// Use the following switch statement to get the type of the union:
+//
+//	switch u.AsAny().(type) {
+//	case *anthropic.BetaBrowserLeftClickConfigParam:
+//	case *anthropic.BetaComputerLeftClickConfigParam:
+//	default:
+//	    fmt.Errorf("not present")
+//	}
+func (u betaMessageCountTokensParamsToolUnionConfigsLeftClick) AsAny() any { return u.any }
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaMessageCountTokensParamsToolUnionConfigsLeftClick) GetDeferLoading() *bool {
+	switch vt := u.any.(type) {
+	case *BetaBrowserLeftClickConfigParam:
+		return paramutil.AddrIfPresent(vt.DeferLoading)
+	case *BetaComputerLeftClickConfigParam:
+		return paramutil.AddrIfPresent(vt.DeferLoading)
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaMessageCountTokensParamsToolUnionConfigsLeftClick) GetEnabled() *bool {
+	switch vt := u.any.(type) {
+	case *BetaBrowserLeftClickConfigParam:
+		return paramutil.AddrIfPresent(vt.Enabled)
+	case *BetaComputerLeftClickConfigParam:
+		return paramutil.AddrIfPresent(vt.Enabled)
+	}
+	return nil
+}
+
+// Returns a subunion which exports methods to access subproperties
+//
+// Or use AsAny() to get the underlying value
+func (u betaMessageCountTokensParamsToolUnionConfigs) GetLeftClickDrag() (res betaMessageCountTokensParamsToolUnionConfigsLeftClickDrag) {
+	switch vt := u.any.(type) {
+	case *BetaBrowserToolsetConfigsParam:
+		res.any = &vt.LeftClickDrag
+	case *BetaComputerToolsetConfigsParam:
+		res.any = &vt.LeftClickDrag
+	}
+	return res
+}
+
+// Can have the runtime types [*BetaBrowserLeftClickDragConfigParam],
+// [*BetaComputerLeftClickDragConfigParam]
+type betaMessageCountTokensParamsToolUnionConfigsLeftClickDrag struct{ any }
+
+// Use the following switch statement to get the type of the union:
+//
+//	switch u.AsAny().(type) {
+//	case *anthropic.BetaBrowserLeftClickDragConfigParam:
+//	case *anthropic.BetaComputerLeftClickDragConfigParam:
+//	default:
+//	    fmt.Errorf("not present")
+//	}
+func (u betaMessageCountTokensParamsToolUnionConfigsLeftClickDrag) AsAny() any { return u.any }
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaMessageCountTokensParamsToolUnionConfigsLeftClickDrag) GetDeferLoading() *bool {
+	switch vt := u.any.(type) {
+	case *BetaBrowserLeftClickDragConfigParam:
+		return paramutil.AddrIfPresent(vt.DeferLoading)
+	case *BetaComputerLeftClickDragConfigParam:
+		return paramutil.AddrIfPresent(vt.DeferLoading)
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaMessageCountTokensParamsToolUnionConfigsLeftClickDrag) GetEnabled() *bool {
+	switch vt := u.any.(type) {
+	case *BetaBrowserLeftClickDragConfigParam:
+		return paramutil.AddrIfPresent(vt.Enabled)
+	case *BetaComputerLeftClickDragConfigParam:
+		return paramutil.AddrIfPresent(vt.Enabled)
+	}
+	return nil
+}
+
+// Returns a subunion which exports methods to access subproperties
+//
+// Or use AsAny() to get the underlying value
+func (u betaMessageCountTokensParamsToolUnionConfigs) GetLeftMouseDown() (res betaMessageCountTokensParamsToolUnionConfigsLeftMouseDown) {
+	switch vt := u.any.(type) {
+	case *BetaBrowserToolsetConfigsParam:
+		res.any = &vt.LeftMouseDown
+	case *BetaComputerToolsetConfigsParam:
+		res.any = &vt.LeftMouseDown
+	}
+	return res
+}
+
+// Can have the runtime types [*BetaBrowserLeftMouseDownConfigParam],
+// [*BetaComputerLeftMouseDownConfigParam]
+type betaMessageCountTokensParamsToolUnionConfigsLeftMouseDown struct{ any }
+
+// Use the following switch statement to get the type of the union:
+//
+//	switch u.AsAny().(type) {
+//	case *anthropic.BetaBrowserLeftMouseDownConfigParam:
+//	case *anthropic.BetaComputerLeftMouseDownConfigParam:
+//	default:
+//	    fmt.Errorf("not present")
+//	}
+func (u betaMessageCountTokensParamsToolUnionConfigsLeftMouseDown) AsAny() any { return u.any }
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaMessageCountTokensParamsToolUnionConfigsLeftMouseDown) GetDeferLoading() *bool {
+	switch vt := u.any.(type) {
+	case *BetaBrowserLeftMouseDownConfigParam:
+		return paramutil.AddrIfPresent(vt.DeferLoading)
+	case *BetaComputerLeftMouseDownConfigParam:
+		return paramutil.AddrIfPresent(vt.DeferLoading)
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaMessageCountTokensParamsToolUnionConfigsLeftMouseDown) GetEnabled() *bool {
+	switch vt := u.any.(type) {
+	case *BetaBrowserLeftMouseDownConfigParam:
+		return paramutil.AddrIfPresent(vt.Enabled)
+	case *BetaComputerLeftMouseDownConfigParam:
+		return paramutil.AddrIfPresent(vt.Enabled)
+	}
+	return nil
+}
+
+// Returns a subunion which exports methods to access subproperties
+//
+// Or use AsAny() to get the underlying value
+func (u betaMessageCountTokensParamsToolUnionConfigs) GetLeftMouseUp() (res betaMessageCountTokensParamsToolUnionConfigsLeftMouseUp) {
+	switch vt := u.any.(type) {
+	case *BetaBrowserToolsetConfigsParam:
+		res.any = &vt.LeftMouseUp
+	case *BetaComputerToolsetConfigsParam:
+		res.any = &vt.LeftMouseUp
+	}
+	return res
+}
+
+// Can have the runtime types [*BetaBrowserLeftMouseUpConfigParam],
+// [*BetaComputerLeftMouseUpConfigParam]
+type betaMessageCountTokensParamsToolUnionConfigsLeftMouseUp struct{ any }
+
+// Use the following switch statement to get the type of the union:
+//
+//	switch u.AsAny().(type) {
+//	case *anthropic.BetaBrowserLeftMouseUpConfigParam:
+//	case *anthropic.BetaComputerLeftMouseUpConfigParam:
+//	default:
+//	    fmt.Errorf("not present")
+//	}
+func (u betaMessageCountTokensParamsToolUnionConfigsLeftMouseUp) AsAny() any { return u.any }
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaMessageCountTokensParamsToolUnionConfigsLeftMouseUp) GetDeferLoading() *bool {
+	switch vt := u.any.(type) {
+	case *BetaBrowserLeftMouseUpConfigParam:
+		return paramutil.AddrIfPresent(vt.DeferLoading)
+	case *BetaComputerLeftMouseUpConfigParam:
+		return paramutil.AddrIfPresent(vt.DeferLoading)
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaMessageCountTokensParamsToolUnionConfigsLeftMouseUp) GetEnabled() *bool {
+	switch vt := u.any.(type) {
+	case *BetaBrowserLeftMouseUpConfigParam:
+		return paramutil.AddrIfPresent(vt.Enabled)
+	case *BetaComputerLeftMouseUpConfigParam:
+		return paramutil.AddrIfPresent(vt.Enabled)
+	}
+	return nil
+}
+
+// Returns a subunion which exports methods to access subproperties
+//
+// Or use AsAny() to get the underlying value
+func (u betaMessageCountTokensParamsToolUnionConfigs) GetMiddleClick() (res betaMessageCountTokensParamsToolUnionConfigsMiddleClick) {
+	switch vt := u.any.(type) {
+	case *BetaBrowserToolsetConfigsParam:
+		res.any = &vt.MiddleClick
+	case *BetaComputerToolsetConfigsParam:
+		res.any = &vt.MiddleClick
+	}
+	return res
+}
+
+// Can have the runtime types [*BetaBrowserMiddleClickConfigParam],
+// [*BetaComputerMiddleClickConfigParam]
+type betaMessageCountTokensParamsToolUnionConfigsMiddleClick struct{ any }
+
+// Use the following switch statement to get the type of the union:
+//
+//	switch u.AsAny().(type) {
+//	case *anthropic.BetaBrowserMiddleClickConfigParam:
+//	case *anthropic.BetaComputerMiddleClickConfigParam:
+//	default:
+//	    fmt.Errorf("not present")
+//	}
+func (u betaMessageCountTokensParamsToolUnionConfigsMiddleClick) AsAny() any { return u.any }
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaMessageCountTokensParamsToolUnionConfigsMiddleClick) GetDeferLoading() *bool {
+	switch vt := u.any.(type) {
+	case *BetaBrowserMiddleClickConfigParam:
+		return paramutil.AddrIfPresent(vt.DeferLoading)
+	case *BetaComputerMiddleClickConfigParam:
+		return paramutil.AddrIfPresent(vt.DeferLoading)
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaMessageCountTokensParamsToolUnionConfigsMiddleClick) GetEnabled() *bool {
+	switch vt := u.any.(type) {
+	case *BetaBrowserMiddleClickConfigParam:
+		return paramutil.AddrIfPresent(vt.Enabled)
+	case *BetaComputerMiddleClickConfigParam:
+		return paramutil.AddrIfPresent(vt.Enabled)
+	}
+	return nil
+}
+
+// Returns a subunion which exports methods to access subproperties
+//
+// Or use AsAny() to get the underlying value
+func (u betaMessageCountTokensParamsToolUnionConfigs) GetMouseMove() (res betaMessageCountTokensParamsToolUnionConfigsMouseMove) {
+	switch vt := u.any.(type) {
+	case *BetaBrowserToolsetConfigsParam:
+		res.any = &vt.MouseMove
+	case *BetaComputerToolsetConfigsParam:
+		res.any = &vt.MouseMove
+	}
+	return res
+}
+
+// Can have the runtime types [*BetaBrowserMouseMoveConfigParam],
+// [*BetaComputerMouseMoveConfigParam]
+type betaMessageCountTokensParamsToolUnionConfigsMouseMove struct{ any }
+
+// Use the following switch statement to get the type of the union:
+//
+//	switch u.AsAny().(type) {
+//	case *anthropic.BetaBrowserMouseMoveConfigParam:
+//	case *anthropic.BetaComputerMouseMoveConfigParam:
+//	default:
+//	    fmt.Errorf("not present")
+//	}
+func (u betaMessageCountTokensParamsToolUnionConfigsMouseMove) AsAny() any { return u.any }
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaMessageCountTokensParamsToolUnionConfigsMouseMove) GetDeferLoading() *bool {
+	switch vt := u.any.(type) {
+	case *BetaBrowserMouseMoveConfigParam:
+		return paramutil.AddrIfPresent(vt.DeferLoading)
+	case *BetaComputerMouseMoveConfigParam:
+		return paramutil.AddrIfPresent(vt.DeferLoading)
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaMessageCountTokensParamsToolUnionConfigsMouseMove) GetEnabled() *bool {
+	switch vt := u.any.(type) {
+	case *BetaBrowserMouseMoveConfigParam:
+		return paramutil.AddrIfPresent(vt.Enabled)
+	case *BetaComputerMouseMoveConfigParam:
+		return paramutil.AddrIfPresent(vt.Enabled)
+	}
+	return nil
+}
+
+// Returns a subunion which exports methods to access subproperties
+//
+// Or use AsAny() to get the underlying value
+func (u betaMessageCountTokensParamsToolUnionConfigs) GetRightClick() (res betaMessageCountTokensParamsToolUnionConfigsRightClick) {
+	switch vt := u.any.(type) {
+	case *BetaBrowserToolsetConfigsParam:
+		res.any = &vt.RightClick
+	case *BetaComputerToolsetConfigsParam:
+		res.any = &vt.RightClick
+	}
+	return res
+}
+
+// Can have the runtime types [*BetaBrowserRightClickConfigParam],
+// [*BetaComputerRightClickConfigParam]
+type betaMessageCountTokensParamsToolUnionConfigsRightClick struct{ any }
+
+// Use the following switch statement to get the type of the union:
+//
+//	switch u.AsAny().(type) {
+//	case *anthropic.BetaBrowserRightClickConfigParam:
+//	case *anthropic.BetaComputerRightClickConfigParam:
+//	default:
+//	    fmt.Errorf("not present")
+//	}
+func (u betaMessageCountTokensParamsToolUnionConfigsRightClick) AsAny() any { return u.any }
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaMessageCountTokensParamsToolUnionConfigsRightClick) GetDeferLoading() *bool {
+	switch vt := u.any.(type) {
+	case *BetaBrowserRightClickConfigParam:
+		return paramutil.AddrIfPresent(vt.DeferLoading)
+	case *BetaComputerRightClickConfigParam:
+		return paramutil.AddrIfPresent(vt.DeferLoading)
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaMessageCountTokensParamsToolUnionConfigsRightClick) GetEnabled() *bool {
+	switch vt := u.any.(type) {
+	case *BetaBrowserRightClickConfigParam:
+		return paramutil.AddrIfPresent(vt.Enabled)
+	case *BetaComputerRightClickConfigParam:
+		return paramutil.AddrIfPresent(vt.Enabled)
+	}
+	return nil
+}
+
+// Returns a subunion which exports methods to access subproperties
+//
+// Or use AsAny() to get the underlying value
+func (u betaMessageCountTokensParamsToolUnionConfigs) GetScreenshot() (res betaMessageCountTokensParamsToolUnionConfigsScreenshot) {
+	switch vt := u.any.(type) {
+	case *BetaBrowserToolsetConfigsParam:
+		res.any = &vt.Screenshot
+	case *BetaComputerToolsetConfigsParam:
+		res.any = &vt.Screenshot
+	}
+	return res
+}
+
+// Can have the runtime types [*BetaBrowserScreenshotConfigParam],
+// [*BetaComputerScreenshotConfigParam]
+type betaMessageCountTokensParamsToolUnionConfigsScreenshot struct{ any }
+
+// Use the following switch statement to get the type of the union:
+//
+//	switch u.AsAny().(type) {
+//	case *anthropic.BetaBrowserScreenshotConfigParam:
+//	case *anthropic.BetaComputerScreenshotConfigParam:
+//	default:
+//	    fmt.Errorf("not present")
+//	}
+func (u betaMessageCountTokensParamsToolUnionConfigsScreenshot) AsAny() any { return u.any }
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaMessageCountTokensParamsToolUnionConfigsScreenshot) GetDeferLoading() *bool {
+	switch vt := u.any.(type) {
+	case *BetaBrowserScreenshotConfigParam:
+		return paramutil.AddrIfPresent(vt.DeferLoading)
+	case *BetaComputerScreenshotConfigParam:
+		return paramutil.AddrIfPresent(vt.DeferLoading)
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaMessageCountTokensParamsToolUnionConfigsScreenshot) GetEnabled() *bool {
+	switch vt := u.any.(type) {
+	case *BetaBrowserScreenshotConfigParam:
+		return paramutil.AddrIfPresent(vt.Enabled)
+	case *BetaComputerScreenshotConfigParam:
+		return paramutil.AddrIfPresent(vt.Enabled)
+	}
+	return nil
+}
+
+// Returns a subunion which exports methods to access subproperties
+//
+// Or use AsAny() to get the underlying value
+func (u betaMessageCountTokensParamsToolUnionConfigs) GetScroll() (res betaMessageCountTokensParamsToolUnionConfigsScroll) {
+	switch vt := u.any.(type) {
+	case *BetaBrowserToolsetConfigsParam:
+		res.any = &vt.Scroll
+	case *BetaComputerToolsetConfigsParam:
+		res.any = &vt.Scroll
+	}
+	return res
+}
+
+// Can have the runtime types [*BetaBrowserScrollConfigParam],
+// [*BetaComputerScrollConfigParam]
+type betaMessageCountTokensParamsToolUnionConfigsScroll struct{ any }
+
+// Use the following switch statement to get the type of the union:
+//
+//	switch u.AsAny().(type) {
+//	case *anthropic.BetaBrowserScrollConfigParam:
+//	case *anthropic.BetaComputerScrollConfigParam:
+//	default:
+//	    fmt.Errorf("not present")
+//	}
+func (u betaMessageCountTokensParamsToolUnionConfigsScroll) AsAny() any { return u.any }
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaMessageCountTokensParamsToolUnionConfigsScroll) GetDeferLoading() *bool {
+	switch vt := u.any.(type) {
+	case *BetaBrowserScrollConfigParam:
+		return paramutil.AddrIfPresent(vt.DeferLoading)
+	case *BetaComputerScrollConfigParam:
+		return paramutil.AddrIfPresent(vt.DeferLoading)
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaMessageCountTokensParamsToolUnionConfigsScroll) GetEnabled() *bool {
+	switch vt := u.any.(type) {
+	case *BetaBrowserScrollConfigParam:
+		return paramutil.AddrIfPresent(vt.Enabled)
+	case *BetaComputerScrollConfigParam:
+		return paramutil.AddrIfPresent(vt.Enabled)
+	}
+	return nil
+}
+
+// Returns a subunion which exports methods to access subproperties
+//
+// Or use AsAny() to get the underlying value
+func (u betaMessageCountTokensParamsToolUnionConfigs) GetTripleClick() (res betaMessageCountTokensParamsToolUnionConfigsTripleClick) {
+	switch vt := u.any.(type) {
+	case *BetaBrowserToolsetConfigsParam:
+		res.any = &vt.TripleClick
+	case *BetaComputerToolsetConfigsParam:
+		res.any = &vt.TripleClick
+	}
+	return res
+}
+
+// Can have the runtime types [*BetaBrowserTripleClickConfigParam],
+// [*BetaComputerTripleClickConfigParam]
+type betaMessageCountTokensParamsToolUnionConfigsTripleClick struct{ any }
+
+// Use the following switch statement to get the type of the union:
+//
+//	switch u.AsAny().(type) {
+//	case *anthropic.BetaBrowserTripleClickConfigParam:
+//	case *anthropic.BetaComputerTripleClickConfigParam:
+//	default:
+//	    fmt.Errorf("not present")
+//	}
+func (u betaMessageCountTokensParamsToolUnionConfigsTripleClick) AsAny() any { return u.any }
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaMessageCountTokensParamsToolUnionConfigsTripleClick) GetDeferLoading() *bool {
+	switch vt := u.any.(type) {
+	case *BetaBrowserTripleClickConfigParam:
+		return paramutil.AddrIfPresent(vt.DeferLoading)
+	case *BetaComputerTripleClickConfigParam:
+		return paramutil.AddrIfPresent(vt.DeferLoading)
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaMessageCountTokensParamsToolUnionConfigsTripleClick) GetEnabled() *bool {
+	switch vt := u.any.(type) {
+	case *BetaBrowserTripleClickConfigParam:
+		return paramutil.AddrIfPresent(vt.Enabled)
+	case *BetaComputerTripleClickConfigParam:
+		return paramutil.AddrIfPresent(vt.Enabled)
+	}
+	return nil
+}
+
+// Returns a subunion which exports methods to access subproperties
+//
+// Or use AsAny() to get the underlying value
+func (u betaMessageCountTokensParamsToolUnionConfigs) GetType() (res betaMessageCountTokensParamsToolUnionConfigsType) {
+	switch vt := u.any.(type) {
+	case *BetaBrowserToolsetConfigsParam:
+		res.any = &vt.Type
+	case *BetaComputerToolsetConfigsParam:
+		res.any = &vt.Type
+	}
+	return res
+}
+
+// Can have the runtime types [*BetaBrowserTypeConfigParam],
+// [*BetaComputerTypeConfigParam]
+type betaMessageCountTokensParamsToolUnionConfigsType struct{ any }
+
+// Use the following switch statement to get the type of the union:
+//
+//	switch u.AsAny().(type) {
+//	case *anthropic.BetaBrowserTypeConfigParam:
+//	case *anthropic.BetaComputerTypeConfigParam:
+//	default:
+//	    fmt.Errorf("not present")
+//	}
+func (u betaMessageCountTokensParamsToolUnionConfigsType) AsAny() any { return u.any }
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaMessageCountTokensParamsToolUnionConfigsType) GetDeferLoading() *bool {
+	switch vt := u.any.(type) {
+	case *BetaBrowserTypeConfigParam:
+		return paramutil.AddrIfPresent(vt.DeferLoading)
+	case *BetaComputerTypeConfigParam:
+		return paramutil.AddrIfPresent(vt.DeferLoading)
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaMessageCountTokensParamsToolUnionConfigsType) GetEnabled() *bool {
+	switch vt := u.any.(type) {
+	case *BetaBrowserTypeConfigParam:
+		return paramutil.AddrIfPresent(vt.Enabled)
+	case *BetaComputerTypeConfigParam:
+		return paramutil.AddrIfPresent(vt.Enabled)
+	}
+	return nil
+}
+
+// Returns a subunion which exports methods to access subproperties
+//
+// Or use AsAny() to get the underlying value
+func (u betaMessageCountTokensParamsToolUnionConfigs) GetWait() (res betaMessageCountTokensParamsToolUnionConfigsWait) {
+	switch vt := u.any.(type) {
+	case *BetaBrowserToolsetConfigsParam:
+		res.any = &vt.Wait
+	case *BetaComputerToolsetConfigsParam:
+		res.any = &vt.Wait
+	}
+	return res
+}
+
+// Can have the runtime types [*BetaBrowserWaitConfigParam],
+// [*BetaComputerWaitConfigParam]
+type betaMessageCountTokensParamsToolUnionConfigsWait struct{ any }
+
+// Use the following switch statement to get the type of the union:
+//
+//	switch u.AsAny().(type) {
+//	case *anthropic.BetaBrowserWaitConfigParam:
+//	case *anthropic.BetaComputerWaitConfigParam:
+//	default:
+//	    fmt.Errorf("not present")
+//	}
+func (u betaMessageCountTokensParamsToolUnionConfigsWait) AsAny() any { return u.any }
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaMessageCountTokensParamsToolUnionConfigsWait) GetDeferLoading() *bool {
+	switch vt := u.any.(type) {
+	case *BetaBrowserWaitConfigParam:
+		return paramutil.AddrIfPresent(vt.DeferLoading)
+	case *BetaComputerWaitConfigParam:
+		return paramutil.AddrIfPresent(vt.DeferLoading)
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaMessageCountTokensParamsToolUnionConfigsWait) GetEnabled() *bool {
+	switch vt := u.any.(type) {
+	case *BetaBrowserWaitConfigParam:
+		return paramutil.AddrIfPresent(vt.Enabled)
+	case *BetaComputerWaitConfigParam:
+		return paramutil.AddrIfPresent(vt.Enabled)
+	}
+	return nil
+}
+
+// Returns a subunion which exports methods to access subproperties
+//
+// Or use AsAny() to get the underlying value
+func (u betaMessageCountTokensParamsToolUnionConfigs) GetZoom() (res betaMessageCountTokensParamsToolUnionConfigsZoom) {
+	switch vt := u.any.(type) {
+	case *BetaBrowserToolsetConfigsParam:
+		res.any = &vt.Zoom
+	case *BetaComputerToolsetConfigsParam:
+		res.any = &vt.Zoom
+	}
+	return res
+}
+
+// Can have the runtime types [*BetaBrowserZoomConfigParam],
+// [*BetaComputerZoomConfigParam]
+type betaMessageCountTokensParamsToolUnionConfigsZoom struct{ any }
+
+// Use the following switch statement to get the type of the union:
+//
+//	switch u.AsAny().(type) {
+//	case *anthropic.BetaBrowserZoomConfigParam:
+//	case *anthropic.BetaComputerZoomConfigParam:
+//	default:
+//	    fmt.Errorf("not present")
+//	}
+func (u betaMessageCountTokensParamsToolUnionConfigsZoom) AsAny() any { return u.any }
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaMessageCountTokensParamsToolUnionConfigsZoom) GetDeferLoading() *bool {
+	switch vt := u.any.(type) {
+	case *BetaBrowserZoomConfigParam:
+		return paramutil.AddrIfPresent(vt.DeferLoading)
+	case *BetaComputerZoomConfigParam:
+		return paramutil.AddrIfPresent(vt.DeferLoading)
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's property, if present.
+func (u betaMessageCountTokensParamsToolUnionConfigsZoom) GetEnabled() *bool {
+	switch vt := u.any.(type) {
+	case *BetaBrowserZoomConfigParam:
+		return paramutil.AddrIfPresent(vt.Enabled)
+	case *BetaComputerZoomConfigParam:
+		return paramutil.AddrIfPresent(vt.Enabled)
+	}
+	return nil
+}
+
 // Returns a pointer to the underlying variant's AllowedDomains property, if
 // present.
 func (u BetaMessageCountTokensParamsToolUnion) GetAllowedDomains() []string {
@@ -11693,6 +27904,12 @@ func (u BetaMessageCountTokensParamsToolUnion) GetAllowedDomains() []string {
 	} else if vt := u.OfWebSearchTool20260209; vt != nil {
 		return vt.AllowedDomains
 	} else if vt := u.OfWebFetchTool20260209; vt != nil {
+		return vt.AllowedDomains
+	} else if vt := u.OfWebFetchTool20260309; vt != nil {
+		return vt.AllowedDomains
+	} else if vt := u.OfWebSearchTool20260318; vt != nil {
+		return vt.AllowedDomains
+	} else if vt := u.OfWebFetchTool20260318; vt != nil {
 		return vt.AllowedDomains
 	}
 	return nil
@@ -11709,6 +27926,12 @@ func (u BetaMessageCountTokensParamsToolUnion) GetBlockedDomains() []string {
 		return vt.BlockedDomains
 	} else if vt := u.OfWebFetchTool20260209; vt != nil {
 		return vt.BlockedDomains
+	} else if vt := u.OfWebFetchTool20260309; vt != nil {
+		return vt.BlockedDomains
+	} else if vt := u.OfWebSearchTool20260318; vt != nil {
+		return vt.BlockedDomains
+	} else if vt := u.OfWebFetchTool20260318; vt != nil {
+		return vt.BlockedDomains
 	}
 	return nil
 }
@@ -11718,6 +27941,8 @@ func (u BetaMessageCountTokensParamsToolUnion) GetUserLocation() *BetaUserLocati
 	if vt := u.OfWebSearchTool20250305; vt != nil {
 		return &vt.UserLocation
 	} else if vt := u.OfWebSearchTool20260209; vt != nil {
+		return &vt.UserLocation
+	} else if vt := u.OfWebSearchTool20260318; vt != nil {
 		return &vt.UserLocation
 	}
 	return nil
@@ -11729,6 +27954,24 @@ func (u BetaMessageCountTokensParamsToolUnion) GetCitations() *BetaCitationsConf
 		return &vt.Citations
 	} else if vt := u.OfWebFetchTool20260209; vt != nil {
 		return &vt.Citations
+	} else if vt := u.OfWebFetchTool20260309; vt != nil {
+		return &vt.Citations
+	} else if vt := u.OfWebFetchTool20260318; vt != nil {
+		return &vt.Citations
+	}
+	return nil
+}
+
+// Returns a pointer to the underlying variant's URLSources property, if present.
+func (u BetaMessageCountTokensParamsToolUnion) GetURLSources() *BetaWebFetchURLSourcesParam {
+	if vt := u.OfWebFetchTool20250910; vt != nil {
+		return &vt.URLSources
+	} else if vt := u.OfWebFetchTool20260209; vt != nil {
+		return &vt.URLSources
+	} else if vt := u.OfWebFetchTool20260309; vt != nil {
+		return &vt.URLSources
+	} else if vt := u.OfWebFetchTool20260318; vt != nil {
+		return &vt.URLSources
 	}
 	return nil
 }
