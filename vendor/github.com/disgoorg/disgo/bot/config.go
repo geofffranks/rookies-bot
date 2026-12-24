@@ -14,12 +14,8 @@ import (
 	"github.com/disgoorg/disgo/voice"
 )
 
-func defaultConfig(gatewayHandlers map[gateway.EventType]GatewayEventHandler, httpHandler HTTPServerEventHandler) config {
-	return config{
-		Logger:                 slog.Default(),
-		EventManagerConfigOpts: []EventManagerConfigOpt{WithGatewayHandlers(gatewayHandlers), WithHTTPServerHandler(httpHandler)},
-		MemberChunkingFilter:   MemberChunkingFilterNone,
-	}
+func defaultConfig() config {
+	return config{}
 }
 
 type config struct {
@@ -36,8 +32,9 @@ type config struct {
 	VoiceManager           voice.Manager
 	VoiceManagerConfigOpts []voice.ManagerConfigOpt
 
-	Gateway           gateway.Gateway
-	GatewayConfigOpts []gateway.ConfigOpt
+	Gateway             gateway.Gateway
+	GatewayCloseHandler func(g gateway.Gateway, err error)
+	GatewayConfigOpts   []gateway.ConfigOpt
 
 	ShardManager           sharding.ShardManager
 	ShardManagerConfigOpts []sharding.ConfigOpt
@@ -53,132 +50,151 @@ type config struct {
 	MemberChunkingFilter  MemberChunkingFilter
 }
 
-// ConfigOpt is a type alias for a function that takes a config and is used to configure your Client.
+// ConfigOpt is a type alias for a function that takes a config and is used to configure your [Client].
 type ConfigOpt func(config *config)
 
 func (c *config) apply(opts []ConfigOpt) {
 	for _, opt := range opts {
 		opt(c)
 	}
+	if c.Logger == nil {
+		c.Logger = slog.Default()
+	}
 	c.Logger = c.Logger.With(slog.String("name", "bot"))
+	if c.MemberChunkingFilter == nil {
+		c.MemberChunkingFilter = MemberChunkingFilterNone
+	}
+	if c.GatewayCloseHandler == nil {
+		c.GatewayCloseHandler = func(g gateway.Gateway, err error) {
+			c.Logger.Error("gateway closed unexpectedly and can't reconnect", slog.Int("shard_id", g.ShardID()), slog.Int("shard_count", g.ShardCount()), slog.Any("err", err))
+		}
+	}
 }
 
-// WithLogger lets you inject your own Logger implementing *slog.Logger.
+// WithLogger lets you inject your own [slog.Logger].
 func WithLogger(logger *slog.Logger) ConfigOpt {
 	return func(config *config) {
 		config.Logger = logger
 	}
 }
 
-// WithRestClient lets you inject your own rest.Client.
+// WithRestClient lets you inject your own [rest.Client].
 func WithRestClient(restClient rest.Client) ConfigOpt {
 	return func(config *config) {
 		config.RestClient = restClient
 	}
 }
 
-// WithRestClientConfigOpts let's you configure the default rest.Client.
+// WithRestClientConfigOpts lets you configure the default [rest.Client].
 func WithRestClientConfigOpts(opts ...rest.ClientConfigOpt) ConfigOpt {
 	return func(config *config) {
 		config.RestClientConfigOpts = append(config.RestClientConfigOpts, opts...)
 	}
 }
 
-// WithRest lets you inject your own rest.Rest.
+// WithRest lets you inject your own [rest.Rest].
 func WithRest(rest rest.Rest) ConfigOpt {
 	return func(config *config) {
 		config.Rest = rest
 	}
 }
 
-// WithRestConfigOpts lets you configure the default rest.Rest.
+// WithRestConfigOpts lets you configure the default [rest.Rest].
 func WithRestConfigOpts(opts ...rest.ConfigOpt) ConfigOpt {
 	return func(config *config) {
 		config.RestConfigOpts = append(config.RestConfigOpts, opts...)
 	}
 }
 
-// WithEventManager lets you inject your own EventManager.
+// WithEventManager lets you inject your own [EventManager].
 func WithEventManager(eventManager EventManager) ConfigOpt {
 	return func(config *config) {
 		config.EventManager = eventManager
 	}
 }
 
-// WithEventManagerConfigOpts lets you configure the default EventManager.
+// WithEventManagerConfigOpts lets you configure the default [EventManager].
 func WithEventManagerConfigOpts(opts ...EventManagerConfigOpt) ConfigOpt {
 	return func(config *config) {
 		config.EventManagerConfigOpts = append(config.EventManagerConfigOpts, opts...)
 	}
 }
 
-// WithEventListeners adds the given EventListener(s) to the default EventManager.
+// WithEventListeners adds the given [EventListener] values to the default [EventManager].
 func WithEventListeners(eventListeners ...EventListener) ConfigOpt {
 	return func(config *config) {
 		config.EventManagerConfigOpts = append(config.EventManagerConfigOpts, WithListeners(eventListeners...))
 	}
 }
 
-// WithEventListenerFunc adds the given func(e E) to the default EventManager.
+// WithEventListenerFunc adds the given func(e E) as an [EventListener] to the default [EventManager].
 func WithEventListenerFunc[E Event](f func(e E)) ConfigOpt {
 	return WithEventListeners(NewListenerFunc(f))
 }
 
-// WithEventListenerChan adds the given chan<- E to the default EventManager.
+// WithEventListenerChan adds the given chan<- E as an [EventListener] to the default [EventManager].
 func WithEventListenerChan[E Event](c chan<- E) ConfigOpt {
 	return WithEventListeners(NewListenerChan(c))
 }
 
-// WithGateway lets you inject your own gateway.Gateway.
+// WithGateway lets you inject your own [gateway.Gateway].
 func WithGateway(gateway gateway.Gateway) ConfigOpt {
 	return func(config *config) {
 		config.Gateway = gateway
 	}
 }
 
-// WithDefaultGateway creates a gateway.Gateway with sensible defaults.
+// WithDefaultGateway creates a [gateway.Gateway] with sensible defaults.
 func WithDefaultGateway() ConfigOpt {
 	return func(config *config) {
 		config.GatewayConfigOpts = append(config.GatewayConfigOpts, gateway.WithDefault())
 	}
 }
 
-// WithGatewayConfigOpts lets you configure the default gateway.Gateway.
+// WithGatewayCloseHandler sets the function which is called when a [gateway.Gateway] is unexpectedly closed and can't reconnect.
+// This is also used as the default for the [sharding.ShardManager].
+func WithGatewayCloseHandler(f func(g gateway.Gateway, err error)) ConfigOpt {
+	return func(config *config) {
+		config.GatewayCloseHandler = f
+	}
+}
+
+// WithGatewayConfigOpts lets you configure the default [gateway.Gateway].
 func WithGatewayConfigOpts(opts ...gateway.ConfigOpt) ConfigOpt {
 	return func(config *config) {
 		config.GatewayConfigOpts = append(config.GatewayConfigOpts, opts...)
 	}
 }
 
-// WithShardManager lets you inject your own sharding.ShardManager.
+// WithShardManager lets you inject your own [sharding.ShardManager].
 func WithShardManager(shardManager sharding.ShardManager) ConfigOpt {
 	return func(config *config) {
 		config.ShardManager = shardManager
 	}
 }
 
-// WithDefaultShardManager creates a sharding.ShardManager with sensible defaults.
+// WithDefaultShardManager creates a [sharding.ShardManager] with sensible defaults.
 func WithDefaultShardManager() ConfigOpt {
 	return func(config *config) {
 		config.ShardManagerConfigOpts = append(config.ShardManagerConfigOpts, sharding.WithDefault())
 	}
 }
 
-// WithShardManagerConfigOpts lets you configure the default sharding.ShardManager.
+// WithShardManagerConfigOpts lets you configure the default [sharding.ShardManager].
 func WithShardManagerConfigOpts(opts ...sharding.ConfigOpt) ConfigOpt {
 	return func(config *config) {
 		config.ShardManagerConfigOpts = append(config.ShardManagerConfigOpts, opts...)
 	}
 }
 
-// WithHTTPServer lets you inject your own httpserver.Server.
+// WithHTTPServer lets you inject your own [httpserver.Server].
 func WithHTTPServer(httpServer httpserver.Server) ConfigOpt {
 	return func(config *config) {
 		config.HTTPServer = httpServer
 	}
 }
 
-// WithHTTPServerConfigOpts lets you configure the default httpserver.Server.
+// WithHTTPServerConfigOpts lets you configure the default [httpserver.Server].
 func WithHTTPServerConfigOpts(publicKey string, opts ...httpserver.ConfigOpt) ConfigOpt {
 	return func(config *config) {
 		config.PublicKey = publicKey
@@ -186,40 +202,42 @@ func WithHTTPServerConfigOpts(publicKey string, opts ...httpserver.ConfigOpt) Co
 	}
 }
 
-// WithCaches lets you inject your own cache.Caches.
+// WithCaches lets you inject your own [cache.Caches].
 func WithCaches(caches cache.Caches) ConfigOpt {
 	return func(config *config) {
 		config.Caches = caches
 	}
 }
 
-// WithCacheConfigOpts lets you configure the default cache.Caches.
+// WithCacheConfigOpts lets you configure the default [cache.Caches].
 func WithCacheConfigOpts(opts ...cache.ConfigOpt) ConfigOpt {
 	return func(config *config) {
 		config.CacheConfigOpts = append(config.CacheConfigOpts, opts...)
 	}
 }
 
-// WithMemberChunkingManager lets you inject your own MemberChunkingManager.
+// WithMemberChunkingManager lets you inject your own [MemberChunkingManager].
 func WithMemberChunkingManager(memberChunkingManager MemberChunkingManager) ConfigOpt {
 	return func(config *config) {
 		config.MemberChunkingManager = memberChunkingManager
 	}
 }
 
-// WithMemberChunkingFilter lets you configure the default MemberChunkingFilter.
+// WithMemberChunkingFilter lets you configure the default [MemberChunkingFilter].
 func WithMemberChunkingFilter(memberChunkingFilter MemberChunkingFilter) ConfigOpt {
 	return func(config *config) {
 		config.MemberChunkingFilter = memberChunkingFilter
 	}
 }
 
+// WithVoiceManager lets you inject your own [voice.Manager].
 func WithVoiceManager(voiceManager voice.Manager) ConfigOpt {
 	return func(config *config) {
 		config.VoiceManager = voiceManager
 	}
 }
 
+// WithVoiceManagerConfigOpts lets you configure the default [voice.Manager].
 func WithVoiceManagerConfigOpts(opts ...voice.ManagerConfigOpt) ConfigOpt {
 	return func(config *config) {
 		config.VoiceManagerConfigOpts = append(config.VoiceManagerConfigOpts, opts...)
@@ -234,7 +252,7 @@ func defaultGatewayEventHandlerFunc(client *Client) gateway.EventHandlerFunc {
 	return client.EventManager.HandleGatewayEvent
 }
 
-// BuildClient creates a new Client instance with the given Token, config, Gateway handlers, http handlers os, name, github & version.
+// BuildClient creates a new [Client] instance with the given Token, config, Gateway handlers, http handlers os, name, github & version.
 func BuildClient(
 	token string,
 	otps []ConfigOpt,
@@ -253,7 +271,7 @@ func BuildClient(
 		return nil, fmt.Errorf("error while getting application id from Token: %w", err)
 	}
 
-	cfg := defaultConfig(gatewayHandlers, httpHandler)
+	cfg := defaultConfig()
 	cfg.apply(otps)
 
 	client := &Client{
@@ -286,7 +304,10 @@ func BuildClient(
 	client.VoiceManager = cfg.VoiceManager
 
 	if cfg.EventManager == nil {
-		cfg.EventManager = NewEventManager(client, append([]EventManagerConfigOpt{WithEventManagerLogger(cfg.Logger)}, cfg.EventManagerConfigOpts...)...)
+		eventManagerOpts := append([]EventManagerConfigOpt{WithEventManagerLogger(cfg.Logger)}, cfg.EventManagerConfigOpts...)
+		// applied last so the handlers can still be overridden, but never left nil
+		eventManagerOpts = append(eventManagerOpts, withDefaultHandlers(gatewayHandlers, httpHandler))
+		cfg.EventManager = NewEventManager(client, eventManagerOpts...)
 	}
 	client.EventManager = cfg.EventManager
 
@@ -308,7 +329,7 @@ func BuildClient(
 			),
 		}, cfg.GatewayConfigOpts...)
 
-		cfg.Gateway = gateway.New(token, defaultGatewayEventHandlerFunc(client), cfg.GatewayConfigOpts...)
+		cfg.Gateway = gateway.New(token, defaultGatewayEventHandlerFunc(client), cfg.GatewayCloseHandler, cfg.GatewayConfigOpts...)
 	}
 	client.Gateway = cfg.Gateway
 
@@ -341,7 +362,7 @@ func BuildClient(
 			),
 		}, cfg.ShardManagerConfigOpts...)
 
-		cfg.ShardManager = sharding.New(token, defaultGatewayEventHandlerFunc(client), cfg.ShardManagerConfigOpts...)
+		cfg.ShardManager = sharding.New(token, defaultGatewayEventHandlerFunc(client), cfg.GatewayCloseHandler, cfg.ShardManagerConfigOpts...)
 	}
 	client.ShardManager = cfg.ShardManager
 
