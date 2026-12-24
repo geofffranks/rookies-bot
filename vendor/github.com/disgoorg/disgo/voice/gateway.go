@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -19,9 +20,12 @@ import (
 	"github.com/gorilla/websocket"
 
 	"github.com/disgoorg/disgo/discord"
+	"github.com/disgoorg/disgo/internal/ctxhelper"
 )
 
-// GatewayVersion is the version of the voice gateway we are using.
+// GatewayVersion is the version of the voice gateway disgo uses.
+//
+// See: https://discord.com/developers/docs/topics/voice-connections#voice-gateway-versioning-gateway-versions
 const GatewayVersion = 8
 
 const (
@@ -32,17 +36,25 @@ const (
 // ErrGatewayNotConnected is returned when the gateway is not connected and a message is attempted to be sent.
 var ErrGatewayNotConnected = fmt.Errorf("voice gateway not connected")
 
-// Status returns the current status of the gateway.
+// Status is the current status of the voice [Gateway].
 type Status int
 
 const (
+	// StatusUnconnected is the initial [Status] of the [Gateway].
 	StatusUnconnected Status = iota
+	// StatusConnecting is the [Status] while the websocket connection is being established.
 	StatusConnecting
+	// StatusWaitingForHello is the [Status] while waiting for an [OpcodeHello] message.
 	StatusWaitingForHello
+	// StatusIdentifying is the [Status] while sending an [OpcodeIdentify] message.
 	StatusIdentifying
+	// StatusResuming is the [Status] after sending an [OpcodeResume] message while waiting for an [OpcodeResumed] message.
 	StatusResuming
+	// StatusWaitingForReady is the [Status] after identifying while waiting for an [OpcodeReady] message.
 	StatusWaitingForReady
+	// StatusReady is the [Status] after receiving an [OpcodeReady] or [OpcodeResumed] message.
 	StatusReady
+	// StatusDisconnected is the [Status] after the [Gateway] has been disconnected.
 	StatusDisconnected
 )
 
@@ -50,13 +62,13 @@ type (
 	// EventHandlerFunc is a function that handles a voice gateway event.
 	EventHandlerFunc func(gateway Gateway, opCode Opcode, sequenceNumber int, data GatewayMessageData)
 
-	// GatewayCreateFunc is a function that creates a new voice gateway.
+	// GatewayCreateFunc is a function that creates a new voice [Gateway].
 	GatewayCreateFunc func(daveManager godave.Session, eventHandlerFunc EventHandlerFunc, closeHandlerFunc CloseHandlerFunc, opts ...GatewayConfigOpt) Gateway
 
 	// CloseHandlerFunc is a function that handles a voice gateway close.
 	CloseHandlerFunc func(gateway Gateway, err error)
 
-	// StateProviderFunc is a function that provides the current conn state of the voice gateway.
+	// StateProviderFunc is a function that provides the current conn [State] of the voice gateway.
 	StateProviderFunc func() State
 
 	// CloseObserver is a function that observes the close of the voice gateway and can be used for monitoring.
@@ -66,53 +78,75 @@ type (
 
 // State is the current state of the voice conn.
 type State struct {
+	// GuildID is the ID of the guild of the voice connection.
 	GuildID snowflake.ID
-	UserID  snowflake.ID
+	// UserID is the ID of the user of the voice connection.
+	UserID snowflake.ID
 
+	// ChannelID is the ID of the voice channel of the voice connection.
 	ChannelID snowflake.ID
+	// SessionID is the session ID received from the gateway Voice State Update ([gateway.EventVoiceStateUpdate]).
 	SessionID string
-	Token     string
-	Endpoint  string
+	// Token is the voice token received from the gateway Voice Server Update ([gateway.EventVoiceServerUpdate]).
+	Token string
+	// Endpoint is the voice server host received from the gateway Voice Server Update ([gateway.EventVoiceServerUpdate]).
+	Endpoint string
 
+	// SelfMute is whether the user is self-muted.
 	SelfMute bool
+	// SelfDeaf is whether the user is self-deafened.
 	SelfDeaf bool
 }
 
 // Gateway is a websocket connection to the Discord voice gateway.
+//
+// See: https://discord.com/developers/docs/topics/voice-connections#establishing-a-voice-websocket-connection
 type Gateway interface {
 	// SSRC returns the SSRC of the current voice connection.
 	SSRC() uint32
 
-	// Open opens a new websocket connection to the voice gateway.
+	// Open opens a new websocket connection to the voice gateway using the given [State].
+	// It retries with backoff until it succeeds, ctx is done or the gateway is closed.
 	Open(ctx context.Context, state State) error
 
 	// Close closes the websocket connection to the voice gateway.
+	// It also stops a running reconnect.
 	Close()
 
 	// CloseWithCode closes the websocket connection to the voice gateway with a specific close code.
+	// It also stops a running reconnect.
 	CloseWithCode(code int, message string)
 
-	// Status returns the Status of the Gateway.
+	// Status returns the [Status] of the [Gateway].
 	Status() Status
 
-	// Send sends a message to the voice gateway.
+	// Send sends a message with the given [Opcode] and [GatewayMessageData] to the voice gateway.
 	Send(ctx context.Context, opCode Opcode, data GatewayMessageData) error
 
 	// Latency returns the current latency of the voice gateway connection.
 	Latency() time.Duration
+
+	// DaveProtocolVersion returns the DAVE protocol version of the current voice connection.
+	// 0 means the channel doesn't use end-to-end encryption, -1 means it isn't known yet.
+	DaveProtocolVersion() int
 }
 
-// NewGateway creates a new voice Gateway.
+// NewGateway creates a new voice [Gateway].
 func NewGateway(daveSession godave.Session, eventHandlerFunc EventHandlerFunc, closeHandlerFunc CloseHandlerFunc, opts ...GatewayConfigOpt) Gateway {
 	cfg := defaultGatewayConfig()
 	cfg.apply(opts)
 
-	return &gatewayImpl{
+	g := &gatewayImpl{
 		config:           cfg,
 		daveSession:      daveSession,
 		eventHandlerFunc: eventHandlerFunc,
 		closeHandlerFunc: closeHandlerFunc,
 	}
+	g.daveProtocolVersion.Store(-1)
+	// the gateway isn't open yet, so its lifetime starts out done
+	g.lifetimeCtx, g.lifetimeCancel = context.WithCancel(context.Background())
+	g.lifetimeCancel()
+	return g
 }
 
 type gatewayImpl struct {
@@ -120,29 +154,150 @@ type gatewayImpl struct {
 	eventHandlerFunc EventHandlerFunc
 	closeHandlerFunc CloseHandlerFunc
 
+	seqMu sync.Mutex
 	ssrc  uint32
 	state State
 	seq   int
 
-	daveSession     godave.Session
-	conn            *websocket.Conn
-	connMu          sync.Mutex
-	heartbeatCancel context.CancelFunc
-	status          Status
-	statusMu        sync.Mutex
+	// daveProtocolVersion is announced with the session description and changes with DAVE transitions. It survives resumes.
+	daveProtocolVersion atomic.Int32
 
-	heartbeatInterval     time.Duration
+	daveSession godave.Session
+	conn        *websocket.Conn
+	connMu      sync.Mutex
+	status      Status
+	statusMu    sync.Mutex
+
+	heartbeatMu           sync.Mutex
+	heartbeatCancel       context.CancelFunc
 	lastHeartbeatSent     time.Time
 	lastHeartbeatReceived time.Time
 	lastNonce             int64
+
+	// lifetimeCtx lives from Open until Close. Connecting and reconnecting stop when it's done.
+	lifetimeMu     sync.Mutex
+	lifetimeCtx    context.Context
+	lifetimeCancel context.CancelFunc
+}
+
+// startHeartbeat creates the heartbeat context before spawning the goroutine,
+// so a close that races with it always finds a cancel func to call.
+func (g *gatewayImpl) startHeartbeat(interval time.Duration) {
+	ctx, cancel := context.WithCancel(context.Background())
+	g.heartbeatMu.Lock()
+	prevCancel := g.heartbeatCancel
+	g.heartbeatCancel = cancel
+	g.lastHeartbeatReceived = time.Now()
+	g.heartbeatMu.Unlock()
+	if prevCancel != nil {
+		prevCancel()
+	}
+	go g.heartbeat(ctx, interval)
+}
+
+func (g *gatewayImpl) cancelHeartbeat() {
+	g.heartbeatMu.Lock()
+	cancel := g.heartbeatCancel
+	g.heartbeatMu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+}
+
+func (g *gatewayImpl) setLastHeartbeatSent(t time.Time) {
+	g.heartbeatMu.Lock()
+	g.lastHeartbeatSent = t
+	g.heartbeatMu.Unlock()
+}
+
+func (g *gatewayImpl) setLastHeartbeatReceived(t time.Time) {
+	g.heartbeatMu.Lock()
+	g.lastHeartbeatReceived = t
+	g.heartbeatMu.Unlock()
+}
+
+func (g *gatewayImpl) heartbeatTimes() (sent, received time.Time) {
+	g.heartbeatMu.Lock()
+	defer g.heartbeatMu.Unlock()
+	return g.lastHeartbeatSent, g.lastHeartbeatReceived
+}
+
+func (g *gatewayImpl) setLastNonce(nonce int64) {
+	g.heartbeatMu.Lock()
+	g.lastNonce = nonce
+	g.heartbeatMu.Unlock()
+}
+
+func (g *gatewayImpl) getLastNonce() int64 {
+	g.heartbeatMu.Lock()
+	defer g.heartbeatMu.Unlock()
+	return g.lastNonce
 }
 
 func (g *gatewayImpl) SSRC() uint32 {
+	g.seqMu.Lock()
+	defer g.seqMu.Unlock()
 	return g.ssrc
 }
 
+func (g *gatewayImpl) setSeq(seq int) {
+	g.seqMu.Lock()
+	g.seq = seq
+	g.seqMu.Unlock()
+}
+
+func (g *gatewayImpl) getSeq() int {
+	g.seqMu.Lock()
+	defer g.seqMu.Unlock()
+	return g.seq
+}
+
+func (g *gatewayImpl) setSSRC(ssrc uint32) {
+	g.seqMu.Lock()
+	g.ssrc = ssrc
+	g.seqMu.Unlock()
+}
+
+func (g *gatewayImpl) resetSeqSSRC() {
+	g.seqMu.Lock()
+	g.ssrc = 0
+	g.seq = 0
+	g.seqMu.Unlock()
+	// the next connection identifies and gets a new session description
+	g.daveProtocolVersion.Store(-1)
+}
+
+func (g *gatewayImpl) DaveProtocolVersion() int {
+	return int(g.daveProtocolVersion.Load())
+}
+
+func (g *gatewayImpl) ssrcAndSeq() (uint32, int) {
+	g.seqMu.Lock()
+	defer g.seqMu.Unlock()
+	return g.ssrc, g.seq
+}
+
 func (g *gatewayImpl) Open(ctx context.Context, state State) error {
+	g.lifetimeMu.Lock()
+	if g.lifetimeCtx.Err() != nil {
+		g.lifetimeCtx, g.lifetimeCancel = context.WithCancel(context.Background())
+	}
+	lifetimeCtx := g.lifetimeCtx
+	g.lifetimeMu.Unlock()
+
+	// stop opening when the gateway is closed meanwhile
+	ctx, cancel := ctxhelper.Merge(ctx, lifetimeCtx)
+	defer cancel()
+
 	return g.doReconnect(ctx, state, 0)
+}
+
+// lifetime returns the context that lives from Open until Close. It's done while the gateway isn't open.
+func (g *gatewayImpl) lifetime() context.Context {
+	g.lifetimeMu.Lock()
+	defer g.lifetimeMu.Unlock()
+
+	return g.lifetimeCtx
 }
 
 func (g *gatewayImpl) open(ctx context.Context, state State) error {
@@ -154,9 +309,9 @@ func (g *gatewayImpl) open(ctx context.Context, state State) error {
 		return discord.ErrGatewayAlreadyConnected
 	}
 
-	if state.SessionID != g.state.SessionID {
-		g.ssrc = 0
-		g.seq = 0
+	// a session can only be resumed on the same voice server, e.g. moving channels keeps the session ID but hands out a new token & endpoint
+	if state.SessionID != g.state.SessionID || state.Token != g.state.Token || state.Endpoint != g.state.Endpoint {
+		g.resetSeqSSRC()
 	}
 	g.state = state
 	g.statusMu.Lock()
@@ -164,11 +319,12 @@ func (g *gatewayImpl) open(ctx context.Context, state State) error {
 	g.statusMu.Unlock()
 
 	gatewayURL := fmt.Sprintf("wss://%s?v=%d", state.Endpoint, GatewayVersion)
-	g.lastHeartbeatSent = time.Now()
+	g.setLastHeartbeatSent(time.Now())
 	conn, rs, err := g.config.Dialer.DialContext(ctx, gatewayURL, nil)
 	if err != nil {
 		var body []byte
 		if rs != nil {
+			defer func() { _ = rs.Body.Close() }()
 			data, readErr := io.ReadAll(rs.Body)
 			if readErr != nil {
 				g.config.Logger.ErrorContext(ctx, "error while reading response body", slog.Any("err", readErr))
@@ -198,7 +354,7 @@ func (g *gatewayImpl) open(ctx context.Context, state State) error {
 	g.statusMu.Unlock()
 
 	var readyOnce sync.Once
-	readyChan := make(chan error)
+	readyChan := make(chan error, 1)
 	go g.listen(g.conn, func(err error) {
 		readyOnce.Do(func() {
 			readyChan <- err
@@ -208,11 +364,11 @@ func (g *gatewayImpl) open(ctx context.Context, state State) error {
 
 	select {
 	case <-ctx.Done():
-		g.Close()
+		g.closeWithCode(websocket.CloseNormalClosure, "Shutting down")
 		return ctx.Err()
 	case err = <-readyChan:
 		if err != nil {
-			g.Close()
+			g.closeWithCode(websocket.CloseNormalClosure, "Shutting down")
 			return fmt.Errorf("failed to open voice gateway connection: %w", err)
 		}
 	}
@@ -225,10 +381,17 @@ func (g *gatewayImpl) Close() {
 }
 
 func (g *gatewayImpl) CloseWithCode(code int, message string) {
-	if g.heartbeatCancel != nil {
-		g.config.Logger.Debug("closing heartbeat goroutine")
-		g.heartbeatCancel()
-	}
+	g.lifetimeMu.Lock()
+	g.lifetimeCancel()
+	g.lifetimeMu.Unlock()
+
+	g.closeWithCode(code, message)
+}
+
+// closeWithCode closes the connection without stopping a reconnect, for closing the connection before reconnecting.
+func (g *gatewayImpl) closeWithCode(code int, message string) {
+	g.config.Logger.Debug("closing heartbeat goroutine")
+	g.cancelHeartbeat()
 
 	g.connMu.Lock()
 	defer g.connMu.Unlock()
@@ -242,8 +405,7 @@ func (g *gatewayImpl) CloseWithCode(code int, message string) {
 
 		// clear resume data as we closed gracefully
 		if code == websocket.CloseNormalClosure || code == websocket.CloseGoingAway {
-			g.ssrc = 0
-			g.seq = 0
+			g.resetSeqSSRC()
 		}
 	}
 	g.statusMu.Lock()
@@ -324,7 +486,8 @@ func (g *gatewayImpl) sendLocked(ctx context.Context, messageType int, data []by
 }
 
 func (g *gatewayImpl) Latency() time.Duration {
-	return g.lastHeartbeatReceived.Sub(g.lastHeartbeatSent)
+	sent, received := g.heartbeatTimes()
+	return received.Sub(sent)
 }
 
 func (g *gatewayImpl) doReconnect(ctx context.Context, state State, maximumAttempts int) error {
@@ -341,9 +504,13 @@ func (g *gatewayImpl) doReconnect(ctx context.Context, state State, maximumAttem
 			timer := time.NewTimer(delay)
 			select {
 			case <-ctx.Done():
+				timer.Stop()
 				return ctx.Err()
 			case <-timer.C:
 			}
+		}
+		if err := ctx.Err(); err != nil {
+			return err
 		}
 
 		err = g.open(ctx, state)
@@ -352,7 +519,7 @@ func (g *gatewayImpl) doReconnect(ctx context.Context, state State, maximumAttem
 			return nil
 		}
 
-		if errors.Is(err, discord.ErrGatewayAlreadyConnected) {
+		if errors.Is(err, discord.ErrGatewayAlreadyConnected) || errors.Is(err, discord.ErrGatewayPayload) {
 			return err
 		}
 
@@ -381,62 +548,66 @@ func nextReconnectDelay(delay time.Duration) time.Duration {
 }
 
 func (g *gatewayImpl) reconnect() {
-	if err := g.doReconnect(context.Background(), g.state, maximumReconnectAttempts); err != nil {
+	if err := g.doReconnect(g.lifetime(), g.state, maximumReconnectAttempts); err != nil {
+		// the gateway was closed meanwhile, nothing to report
+		if errors.Is(err, context.Canceled) {
+			return
+		}
 		g.config.Logger.Error("failed to reopen voice gateway", slog.Any("err", err))
 
 		g.closeHandlerFunc(g, err)
 	}
 }
 
-func (g *gatewayImpl) heartbeat() {
+func (g *gatewayImpl) heartbeat(ctx context.Context, interval time.Duration) {
 	defer g.config.Logger.Debug("exiting voice heartbeat goroutine")
 
-	ctx, cancel := context.WithCancel(context.Background())
-	g.heartbeatCancel = cancel
-
-	g.lastHeartbeatReceived = time.Now()
-
 	// Send heartbeats periodically every `heartbeat_interval`
-	heartbeatTicker := time.NewTicker(g.heartbeatInterval)
+	heartbeatTicker := time.NewTicker(interval)
 	for {
 		select {
 		case <-ctx.Done():
 			return
 
 		case <-heartbeatTicker.C:
-			if g.lastHeartbeatSent.After(g.lastHeartbeatReceived) {
-				lastHeartbeatAgo := time.Since(g.lastHeartbeatReceived)
+			lastHeartbeatSent, lastHeartbeatReceived := g.heartbeatTimes()
+			if lastHeartbeatSent.After(lastHeartbeatReceived) {
+				lastHeartbeatAgo := time.Since(lastHeartbeatReceived)
 				g.config.Logger.Warn("ACK of last heartbeat not received, connection went zombie", slog.Duration("last_heartbeat_ago", lastHeartbeatAgo))
-				g.CloseWithCode(websocket.CloseServiceRestart, "heartbeat ACK not received")
-				go g.reconnect()
+				g.closeAndReconnect("heartbeat ACK not received")
 				return
 			}
 
-			g.sendHeartbeat()
+			g.sendHeartbeat(interval)
 		}
 	}
 }
 
-func (g *gatewayImpl) sendHeartbeat() {
+func (g *gatewayImpl) closeAndReconnect(reason string) {
+	g.closeWithCode(websocket.CloseServiceRestart, reason)
+	go g.reconnect()
+}
+
+func (g *gatewayImpl) sendHeartbeat(timeout time.Duration) {
 	g.config.Logger.Debug("sending heartbeat")
 
-	g.lastNonce = time.Now().UnixMilli()
-	ctx, cancel := context.WithTimeout(context.Background(), g.heartbeatInterval)
+	nonce := time.Now().UnixMilli()
+	g.setLastNonce(nonce)
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 
 	if err := g.Send(ctx, OpcodeHeartbeat, GatewayMessageDataHeartbeat{
-		T:      g.lastNonce,
-		SeqAck: g.seq,
+		T:      nonce,
+		SeqAck: g.getSeq(),
 	}); err != nil {
 		if !errors.Is(err, ErrGatewayNotConnected) || errors.Is(err, syscall.EPIPE) {
 			return
 		}
 		g.config.Logger.Error("failed to send heartbeat", slog.Any("err", err))
-		g.CloseWithCode(websocket.CloseServiceRestart, "heartbeat timeout")
-		go g.reconnect()
+		g.closeAndReconnect("heartbeat timeout")
 		return
 	}
-	g.lastHeartbeatSent = time.Now()
+	g.setLastHeartbeatSent(time.Now())
 }
 
 func (g *gatewayImpl) identify() error {
@@ -474,7 +645,7 @@ func (g *gatewayImpl) resume() error {
 		GuildID:   g.state.GuildID,
 		SessionID: g.state.SessionID,
 		Token:     g.state.Token,
-		SeqAck:    g.seq,
+		SeqAck:    g.getSeq(),
 	}
 	g.config.Logger.Debug("sending Resume command")
 
@@ -523,9 +694,13 @@ func (g *gatewayImpl) listen(conn *websocket.Conn, ready func(error)) {
 					slog.Int("code", closeError.Code),
 					slog.String("error", closeError.Text),
 				}
-				if reconnect {
+				switch {
+				// sent when moving channels or being disconnected, the voice conn handles these
+				case closeError.Code == GatewayCloseEventCodeDisconnected.Code || closeError.Code == GatewayCloseEventCodeCallTerminated.Code:
+					g.config.Logger.Debug(msg, args...)
+				case reconnect:
 					g.config.Logger.Warn(msg, args...)
-				} else {
+				default:
 					g.config.Logger.Error(msg, args...)
 				}
 			} else if errors.Is(err, net.ErrClosed) {
@@ -540,7 +715,7 @@ func (g *gatewayImpl) listen(conn *websocket.Conn, ready func(error)) {
 			}
 
 			// make sure the connection is properly closed
-			g.CloseWithCode(websocket.CloseServiceRestart, "reconnecting")
+			g.closeWithCode(websocket.CloseServiceRestart, "reconnecting")
 			if reconnect {
 				go g.reconnect()
 				return
@@ -553,20 +728,28 @@ func (g *gatewayImpl) listen(conn *websocket.Conn, ready func(error)) {
 		message, err := g.parseMessage(mt, reader)
 		if err != nil {
 			g.config.Logger.Error("error while parsing voice gateway event", slog.Any("err", err))
+			g.statusMu.Lock()
+			status := g.status
+			g.statusMu.Unlock()
+			// A decode failure while waiting for HELLO, READY, or RESUMED cannot be skipped.
+			// Reconnecting would receive the same payload, so return the error and stop.
+			if status == StatusWaitingForHello || status == StatusWaitingForReady || status == StatusResuming {
+				ready(discord.ErrGatewayPayload)
+				return
+			}
 			continue
 		}
 
 		if message.Seq > 0 {
-			g.seq = message.Seq
+			g.setSeq(message.Seq)
 		}
 
 		switch message.Op {
 		case OpcodeHello:
 			d := message.D.(GatewayMessageDataHello)
-			g.heartbeatInterval = time.Duration(d.HeartbeatInterval) * time.Millisecond
-			go g.heartbeat()
+			g.startHeartbeat(time.Duration(d.HeartbeatInterval) * time.Millisecond)
 
-			if g.ssrc == 0 || g.seq == 0 {
+			if ssrc, seq := g.ssrcAndSeq(); ssrc == 0 || seq == 0 {
 				err = g.identify()
 			} else {
 				err = g.resume()
@@ -581,7 +764,7 @@ func (g *gatewayImpl) listen(conn *websocket.Conn, ready func(error)) {
 			g.status = StatusReady
 			g.statusMu.Unlock()
 			d := message.D.(GatewayMessageDataReady)
-			g.ssrc = d.SSRC
+			g.setSSRC(d.SSRC)
 			ready(nil)
 
 		case OpcodeResumed:
@@ -592,16 +775,17 @@ func (g *gatewayImpl) listen(conn *websocket.Conn, ready func(error)) {
 
 		case OpcodeHeartbeatACK:
 			d := message.D.(GatewayMessageDataHeartbeatACK)
-			if d.T != g.lastNonce {
-				g.config.Logger.Error("received heartbeat ack with nonce", slog.Int64("nonce", d.T), slog.Int64("last_nonce", g.lastNonce))
-				g.CloseWithCode(websocket.CloseServiceRestart, "heartbeat ACK nonce mismatch")
+			if lastNonce := g.getLastNonce(); d.T != lastNonce {
+				g.config.Logger.Error("received heartbeat ack with nonce", slog.Int64("nonce", d.T), slog.Int64("last_nonce", lastNonce))
+				g.closeWithCode(websocket.CloseServiceRestart, "heartbeat ACK nonce mismatch")
 				go g.reconnect()
 				return
 			}
-			g.lastHeartbeatReceived = time.Now()
+			g.setLastHeartbeatReceived(time.Now())
 
 		case OpcodeSessionDescription:
 			d := message.D.(GatewayMessageDataSessionDescription)
+			g.daveProtocolVersion.Store(int32(d.DaveProtocolVersion))
 			g.daveSession.OnSelectProtocolAck(uint16(d.DaveProtocolVersion))
 
 		case OpcodeClientsConnect:
@@ -617,6 +801,10 @@ func (g *gatewayImpl) listen(conn *websocket.Conn, ready func(error)) {
 
 		case OpcodeDavePrepareTransition:
 			d := message.D.(GatewayMessageDataDaveProtocolPrepareTransition)
+			// a downgrade to passthrough, upgrades are announced by a prepare epoch
+			if d.ProtocolVersion == 0 {
+				g.daveProtocolVersion.Store(0)
+			}
 			g.daveSession.OnDavePrepareTransition(d.TransitionID, d.ProtocolVersion)
 
 		case OpcodeDaveExecuteTransition:
@@ -625,6 +813,7 @@ func (g *gatewayImpl) listen(conn *websocket.Conn, ready func(error)) {
 
 		case OpcodeDavePrepareEpoch:
 			d := message.D.(GatewayMessageDataDaveProtocolPrepareEpoch)
+			g.daveProtocolVersion.Store(int32(d.ProtocolVersion))
 			g.daveSession.OnDavePrepareEpoch(d.Epoch, d.ProtocolVersion)
 
 		case OpcodeDaveMLSExternalSenderPackage:

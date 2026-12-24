@@ -9,12 +9,19 @@ import (
 
 var _ Interaction = (*ComponentInteraction)(nil)
 
+// ComponentInteraction is an [Interaction] of type [InteractionTypeComponent], sent when a user interacts with a message [Component].
+//
+// See: https://discord.com/developers/docs/interactions/receiving-and-responding#interaction-object
 type ComponentInteraction struct {
 	baseInteraction
-	Data    ComponentInteractionData `json:"data"`
-	Message Message                  `json:"message"`
+	// Data is the interaction data payload as [ComponentInteractionData].
+	Data ComponentInteractionData `json:"data"`
+	// Message is the [Message] the component was attached to.
+	// Its [Message.GuildID] is populated by disgo.
+	Message Message `json:"message"`
 }
 
+// UnmarshalJSON unmarshals the [ComponentInteraction] and its data into the concrete [ComponentInteractionData] type.
 func (i *ComponentInteraction) UnmarshalJSON(data []byte) error {
 	var interaction struct {
 		rawInteraction
@@ -39,6 +46,11 @@ func (i *ComponentInteraction) UnmarshalJSON(data []byte) error {
 	switch cType.Type {
 	case ComponentTypeButton:
 		var v ButtonInteractionData
+		err = json.Unmarshal(interaction.Data, &v)
+		interactionData = v
+
+	case ComponentTypeMenuActionItem:
+		var v MenuActionItemInteractionData
 		err = json.Unmarshal(interaction.Data, &v)
 		interactionData = v
 
@@ -101,6 +113,7 @@ func (i *ComponentInteraction) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// MarshalJSON marshals the [ComponentInteraction].
 func (i ComponentInteraction) MarshalJSON() ([]byte, error) {
 	return json.Marshal(struct {
 		rawInteraction
@@ -131,42 +144,70 @@ func (i ComponentInteraction) MarshalJSON() ([]byte, error) {
 	})
 }
 
+// Type returns [InteractionTypeComponent].
 func (ComponentInteraction) Type() InteractionType {
 	return InteractionTypeComponent
 }
 
+// ButtonInteractionData returns the [ComponentInteraction.Data] as [ButtonInteractionData].
+// It panics if the Data is not of that type.
 func (i ComponentInteraction) ButtonInteractionData() ButtonInteractionData {
 	return i.Data.(ButtonInteractionData)
 }
 
+// MenuActionItemInteractionData returns the [ComponentInteraction.Data] as [MenuActionItemInteractionData].
+// It panics if the Data is not of that type.
+func (i ComponentInteraction) MenuActionItemInteractionData() MenuActionItemInteractionData {
+	return i.Data.(MenuActionItemInteractionData)
+}
+
+// SelectMenuInteractionData returns the [ComponentInteraction.Data] as [SelectMenuInteractionData].
+// It panics if the Data is not of that type.
 func (i ComponentInteraction) SelectMenuInteractionData() SelectMenuInteractionData {
 	return i.Data.(SelectMenuInteractionData)
 }
 
+// StringSelectMenuInteractionData returns the [ComponentInteraction.Data] as [StringSelectMenuInteractionData].
+// It panics if the Data is not of that type.
 func (i ComponentInteraction) StringSelectMenuInteractionData() StringSelectMenuInteractionData {
 	return i.Data.(StringSelectMenuInteractionData)
 }
 
+// UserSelectMenuInteractionData returns the [ComponentInteraction.Data] as [UserSelectMenuInteractionData].
+// It panics if the Data is not of that type.
 func (i ComponentInteraction) UserSelectMenuInteractionData() UserSelectMenuInteractionData {
 	return i.Data.(UserSelectMenuInteractionData)
 }
 
+// RoleSelectMenuInteractionData returns the [ComponentInteraction.Data] as [RoleSelectMenuInteractionData].
+// It panics if the Data is not of that type.
 func (i ComponentInteraction) RoleSelectMenuInteractionData() RoleSelectMenuInteractionData {
 	return i.Data.(RoleSelectMenuInteractionData)
 }
 
+// MentionableSelectMenuInteractionData returns the [ComponentInteraction.Data] as [MentionableSelectMenuInteractionData].
+// It panics if the Data is not of that type.
 func (i ComponentInteraction) MentionableSelectMenuInteractionData() MentionableSelectMenuInteractionData {
 	return i.Data.(MentionableSelectMenuInteractionData)
 }
 
+// ChannelSelectMenuInteractionData returns the [ComponentInteraction.Data] as [ChannelSelectMenuInteractionData].
+// It panics if the Data is not of that type.
 func (i ComponentInteraction) ChannelSelectMenuInteractionData() ChannelSelectMenuInteractionData {
 	return i.Data.(ChannelSelectMenuInteractionData)
 }
 
 func (ComponentInteraction) interaction() {}
 
+// ComponentInteractionData is the data of a [ComponentInteraction].
+// It is implemented by [ButtonInteractionData], [MenuActionItemInteractionData], [StringSelectMenuInteractionData], [UserSelectMenuInteractionData],
+// [RoleSelectMenuInteractionData], [MentionableSelectMenuInteractionData] and [ChannelSelectMenuInteractionData].
+//
+// See: https://discord.com/developers/docs/interactions/receiving-and-responding#interaction-object-message-component-data-structure
 type ComponentInteractionData interface {
+	// Type returns the [ComponentType] of the component.
 	Type() ComponentType
+	// CustomID returns the developer-defined identifier of the component.
 	CustomID() string
 
 	componentInteractionData()
@@ -177,10 +218,14 @@ type rawButtonInteractionData struct {
 	Custom        string        `json:"custom_id"`
 }
 
+// ButtonInteractionData is the [ComponentInteractionData] of a [ButtonComponent].
+//
+// See: https://discord.com/developers/docs/interactions/receiving-and-responding#interaction-object-message-component-data-structure
 type ButtonInteractionData struct {
 	customID string
 }
 
+// UnmarshalJSON unmarshals the [ButtonInteractionData].
 func (d *ButtonInteractionData) UnmarshalJSON(data []byte) error {
 	var v rawButtonInteractionData
 	if err := json.Unmarshal(data, &v); err != nil {
@@ -190,21 +235,64 @@ func (d *ButtonInteractionData) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// MarshalJSON marshals the [ButtonInteractionData].
 func (d *ButtonInteractionData) MarshalJSON() ([]byte, error) {
 	return json.Marshal(rawButtonInteractionData{
 		Custom: d.customID,
 	})
 }
 
+// Type returns [ComponentTypeButton].
 func (ButtonInteractionData) Type() ComponentType {
 	return ComponentTypeButton
 }
 
+// CustomID returns the developer-defined identifier of the button.
 func (d ButtonInteractionData) CustomID() string {
 	return d.customID
 }
 
 func (ButtonInteractionData) componentInteractionData() {}
+
+type rawMenuActionItemInteractionData struct {
+	ComponentType ComponentType `json:"component_type"`
+	CustomID      string        `json:"custom_id"`
+}
+
+// MenuActionItemInteractionData is the [ComponentInteractionData] of a [MenuActionItemComponent].
+type MenuActionItemInteractionData struct {
+	customID string
+}
+
+// UnmarshalJSON unmarshals the [MenuActionItemInteractionData].
+func (d *MenuActionItemInteractionData) UnmarshalJSON(data []byte) error {
+	var v rawMenuActionItemInteractionData
+	if err := json.Unmarshal(data, &v); err != nil {
+		return err
+	}
+	d.customID = v.CustomID
+	return nil
+}
+
+// MarshalJSON marshals the [MenuActionItemInteractionData].
+func (d MenuActionItemInteractionData) MarshalJSON() ([]byte, error) {
+	return json.Marshal(rawMenuActionItemInteractionData{
+		ComponentType: d.Type(),
+		CustomID:      d.customID,
+	})
+}
+
+// Type returns the [ComponentType] of the [MenuActionItemInteractionData].
+func (MenuActionItemInteractionData) Type() ComponentType {
+	return ComponentTypeMenuActionItem
+}
+
+// CustomID returns the developer-defined identifier of the menu action item.
+func (d MenuActionItemInteractionData) CustomID() string {
+	return d.customID
+}
+
+func (MenuActionItemInteractionData) componentInteractionData() {}
 
 type stringSelectMenuInteractionData struct {
 	ComponentType ComponentType `json:"component_type"`
@@ -226,16 +314,24 @@ type selectMenuResolved struct {
 	Channels map[snowflake.ID]ResolvedChannel `json:"channels"`
 }
 
+// SelectMenuInteractionData is the [ComponentInteractionData] of a select menu.
+// It is implemented by [StringSelectMenuInteractionData], [UserSelectMenuInteractionData], [RoleSelectMenuInteractionData],
+// [MentionableSelectMenuInteractionData] and [ChannelSelectMenuInteractionData].
 type SelectMenuInteractionData interface {
 	ComponentInteractionData
 	selectMenuInteractionData()
 }
 
+// StringSelectMenuInteractionData is the [ComponentInteractionData] of a string select ([StringSelectMenuComponent]).
+//
+// See: https://discord.com/developers/docs/components/reference#string-select-string-select-interaction-response-structure
 type StringSelectMenuInteractionData struct {
 	customID string
-	Values   []string
+	// Values are the text of the selected options.
+	Values []string
 }
 
+// UnmarshalJSON unmarshals the [StringSelectMenuInteractionData].
 func (d *StringSelectMenuInteractionData) UnmarshalJSON(data []byte) error {
 	var v stringSelectMenuInteractionData
 	if err := json.Unmarshal(data, &v); err != nil {
@@ -246,6 +342,7 @@ func (d *StringSelectMenuInteractionData) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// MarshalJSON marshals the [StringSelectMenuInteractionData].
 func (d StringSelectMenuInteractionData) MarshalJSON() ([]byte, error) {
 	return json.Marshal(stringSelectMenuInteractionData{
 		ComponentType: d.Type(),
@@ -254,10 +351,12 @@ func (d StringSelectMenuInteractionData) MarshalJSON() ([]byte, error) {
 	})
 }
 
+// Type returns [ComponentTypeStringSelectMenu].
 func (StringSelectMenuInteractionData) Type() ComponentType {
 	return ComponentTypeStringSelectMenu
 }
 
+// CustomID returns the developer-defined identifier of the select menu.
 func (d StringSelectMenuInteractionData) CustomID() string {
 	return d.customID
 }
@@ -265,17 +364,28 @@ func (d StringSelectMenuInteractionData) CustomID() string {
 func (StringSelectMenuInteractionData) componentInteractionData()  {}
 func (StringSelectMenuInteractionData) selectMenuInteractionData() {}
 
+// UserSelectMenuInteractionData is the [ComponentInteractionData] of a user select ([UserSelectMenuComponent]).
+//
+// See: https://discord.com/developers/docs/components/reference#user-select-user-select-interaction-response-structure
 type UserSelectMenuInteractionData struct {
 	customID string
+	// Resolved contains the resolved entities from selected options as [UserSelectMenuResolved].
 	Resolved UserSelectMenuResolved `json:"resolved"`
-	Values   []snowflake.ID         `json:"values"`
+	// Values are the IDs of the selected [User] objects.
+	Values []snowflake.ID `json:"values"`
 }
 
+// UserSelectMenuResolved contains the resolved entities from the selected options of a [UserSelectMenuInteractionData].
+//
+// See: https://discord.com/developers/docs/interactions/receiving-and-responding#interaction-object-resolved-data-structure
 type UserSelectMenuResolved struct {
-	Users   map[snowflake.ID]User           `json:"users"`
+	// Users are the IDs and [User] objects.
+	Users map[snowflake.ID]User `json:"users"`
+	// Members are the IDs and partial [Member] objects.
 	Members map[snowflake.ID]ResolvedMember `json:"members"`
 }
 
+// UnmarshalJSON unmarshals the [UserSelectMenuInteractionData].
 func (d *UserSelectMenuInteractionData) UnmarshalJSON(data []byte) error {
 	var v snowflakeSelectMenuInteractionData
 	if err := json.Unmarshal(data, &v); err != nil {
@@ -290,6 +400,7 @@ func (d *UserSelectMenuInteractionData) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// MarshalJSON marshals the [UserSelectMenuInteractionData].
 func (d UserSelectMenuInteractionData) MarshalJSON() ([]byte, error) {
 	return json.Marshal(snowflakeSelectMenuInteractionData{
 		ComponentType: d.Type(),
@@ -302,6 +413,7 @@ func (d UserSelectMenuInteractionData) MarshalJSON() ([]byte, error) {
 	})
 }
 
+// Users returns the resolved [User] values of the selected values.
 func (d UserSelectMenuInteractionData) Users() []User {
 	users := make([]User, 0, len(d.Resolved.Users))
 	for _, userID := range d.Values {
@@ -312,6 +424,8 @@ func (d UserSelectMenuInteractionData) Users() []User {
 	return users
 }
 
+// Members returns the resolved [ResolvedMember] values of the selected values.
+// It is empty if the interaction was not invoked in a guild.
 func (d UserSelectMenuInteractionData) Members() []ResolvedMember {
 	members := make([]ResolvedMember, 0, len(d.Resolved.Members))
 	for _, userID := range d.Values {
@@ -322,10 +436,12 @@ func (d UserSelectMenuInteractionData) Members() []ResolvedMember {
 	return members
 }
 
+// Type returns [ComponentTypeUserSelectMenu].
 func (UserSelectMenuInteractionData) Type() ComponentType {
 	return ComponentTypeUserSelectMenu
 }
 
+// CustomID returns the developer-defined identifier of the select menu.
 func (d UserSelectMenuInteractionData) CustomID() string {
 	return d.customID
 }
@@ -333,16 +449,26 @@ func (d UserSelectMenuInteractionData) CustomID() string {
 func (UserSelectMenuInteractionData) componentInteractionData()  {}
 func (UserSelectMenuInteractionData) selectMenuInteractionData() {}
 
+// RoleSelectMenuInteractionData is the [ComponentInteractionData] of a role select ([RoleSelectMenuComponent]).
+//
+// See: https://discord.com/developers/docs/components/reference#role-select-role-select-interaction-response-structure
 type RoleSelectMenuInteractionData struct {
 	customID string
+	// Resolved contains the resolved entities from selected options as [RoleSelectMenuResolved].
 	Resolved RoleSelectMenuResolved `json:"resolved"`
-	Values   []snowflake.ID         `json:"values"`
+	// Values are the IDs of the selected [Role] objects.
+	Values []snowflake.ID `json:"values"`
 }
 
+// RoleSelectMenuResolved contains the resolved entities from the selected options of a [RoleSelectMenuInteractionData].
+//
+// See: https://discord.com/developers/docs/interactions/receiving-and-responding#interaction-object-resolved-data-structure
 type RoleSelectMenuResolved struct {
+	// Roles are the IDs and [Role] objects.
 	Roles map[snowflake.ID]Role `json:"roles"`
 }
 
+// UnmarshalJSON unmarshals the [RoleSelectMenuInteractionData].
 func (d *RoleSelectMenuInteractionData) UnmarshalJSON(data []byte) error {
 	var v snowflakeSelectMenuInteractionData
 	if err := json.Unmarshal(data, &v); err != nil {
@@ -356,6 +482,7 @@ func (d *RoleSelectMenuInteractionData) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// MarshalJSON marshals the [RoleSelectMenuInteractionData].
 func (d RoleSelectMenuInteractionData) MarshalJSON() ([]byte, error) {
 	return json.Marshal(snowflakeSelectMenuInteractionData{
 		ComponentType: d.Type(),
@@ -367,6 +494,7 @@ func (d RoleSelectMenuInteractionData) MarshalJSON() ([]byte, error) {
 	})
 }
 
+// Roles returns the resolved [Role] values of the selected values.
 func (d RoleSelectMenuInteractionData) Roles() []Role {
 	roles := make([]Role, 0, len(d.Values))
 	for _, roleID := range d.Values {
@@ -377,10 +505,12 @@ func (d RoleSelectMenuInteractionData) Roles() []Role {
 	return roles
 }
 
+// Type returns [ComponentTypeRoleSelectMenu].
 func (RoleSelectMenuInteractionData) Type() ComponentType {
 	return ComponentTypeRoleSelectMenu
 }
 
+// CustomID returns the developer-defined identifier of the select menu.
 func (d RoleSelectMenuInteractionData) CustomID() string {
 	return d.customID
 }
@@ -388,18 +518,30 @@ func (d RoleSelectMenuInteractionData) CustomID() string {
 func (RoleSelectMenuInteractionData) componentInteractionData()  {}
 func (RoleSelectMenuInteractionData) selectMenuInteractionData() {}
 
+// MentionableSelectMenuInteractionData is the [ComponentInteractionData] of a mentionable select ([MentionableSelectMenuComponent]).
+//
+// See: https://discord.com/developers/docs/components/reference#mentionable-select-mentionable-select-interaction-response-structure
 type MentionableSelectMenuInteractionData struct {
 	customID string
+	// Resolved contains the resolved entities from selected options as [MentionableSelectMenuResolved].
 	Resolved MentionableSelectMenuResolved `json:"resolved"`
-	Values   []snowflake.ID                `json:"values"`
+	// Values are the IDs of the selected mentionables.
+	Values []snowflake.ID `json:"values"`
 }
 
+// MentionableSelectMenuResolved contains the resolved entities from the selected options of a [MentionableSelectMenuInteractionData].
+//
+// See: https://discord.com/developers/docs/interactions/receiving-and-responding#interaction-object-resolved-data-structure
 type MentionableSelectMenuResolved struct {
-	Users   map[snowflake.ID]User           `json:"users"`
+	// Users are the IDs and [User] objects.
+	Users map[snowflake.ID]User `json:"users"`
+	// Members are the IDs and partial [Member] objects.
 	Members map[snowflake.ID]ResolvedMember `json:"members"`
-	Roles   map[snowflake.ID]Role           `json:"roles"`
+	// Roles are the IDs and [Role] objects.
+	Roles map[snowflake.ID]Role `json:"roles"`
 }
 
+// UnmarshalJSON unmarshals the [MentionableSelectMenuInteractionData].
 func (d *MentionableSelectMenuInteractionData) UnmarshalJSON(data []byte) error {
 	var v snowflakeSelectMenuInteractionData
 	if err := json.Unmarshal(data, &v); err != nil {
@@ -415,6 +557,7 @@ func (d *MentionableSelectMenuInteractionData) UnmarshalJSON(data []byte) error 
 	return nil
 }
 
+// MarshalJSON marshals the [MentionableSelectMenuInteractionData].
 func (d MentionableSelectMenuInteractionData) MarshalJSON() ([]byte, error) {
 	return json.Marshal(snowflakeSelectMenuInteractionData{
 		ComponentType: d.Type(),
@@ -428,6 +571,7 @@ func (d MentionableSelectMenuInteractionData) MarshalJSON() ([]byte, error) {
 	})
 }
 
+// Users returns the resolved [User] values of the selected values.
 func (d MentionableSelectMenuInteractionData) Users() []User {
 	users := make([]User, 0, len(d.Resolved.Users))
 	for _, userID := range d.Values {
@@ -438,6 +582,7 @@ func (d MentionableSelectMenuInteractionData) Users() []User {
 	return users
 }
 
+// Members returns the resolved [ResolvedMember] values of the selected values.
 func (d MentionableSelectMenuInteractionData) Members() []ResolvedMember {
 	members := make([]ResolvedMember, 0, len(d.Resolved.Members))
 	for _, userID := range d.Values {
@@ -448,6 +593,7 @@ func (d MentionableSelectMenuInteractionData) Members() []ResolvedMember {
 	return members
 }
 
+// Roles returns the resolved [Role] values of the selected values.
 func (d MentionableSelectMenuInteractionData) Roles() []Role {
 	roles := make([]Role, 0, len(d.Resolved.Roles))
 	for _, roleID := range d.Values {
@@ -458,10 +604,12 @@ func (d MentionableSelectMenuInteractionData) Roles() []Role {
 	return roles
 }
 
+// Type returns [ComponentTypeMentionableSelectMenu].
 func (MentionableSelectMenuInteractionData) Type() ComponentType {
 	return ComponentTypeMentionableSelectMenu
 }
 
+// CustomID returns the developer-defined identifier of the select menu.
 func (d MentionableSelectMenuInteractionData) CustomID() string {
 	return d.customID
 }
@@ -469,16 +617,26 @@ func (d MentionableSelectMenuInteractionData) CustomID() string {
 func (MentionableSelectMenuInteractionData) componentInteractionData()  {}
 func (MentionableSelectMenuInteractionData) selectMenuInteractionData() {}
 
+// ChannelSelectMenuInteractionData is the [ComponentInteractionData] of a channel select ([ChannelSelectMenuComponent]).
+//
+// See: https://discord.com/developers/docs/components/reference#channel-select-channel-select-interaction-response-structure
 type ChannelSelectMenuInteractionData struct {
 	customID string
+	// Resolved contains the resolved entities from selected options as [ChannelSelectMenuResolved].
 	Resolved ChannelSelectMenuResolved `json:"resolved"`
-	Values   []snowflake.ID            `json:"values"`
+	// Values are the IDs of the selected [Channel] objects.
+	Values []snowflake.ID `json:"values"`
 }
 
+// ChannelSelectMenuResolved contains the resolved entities from the selected options of a [ChannelSelectMenuInteractionData].
+//
+// See: https://discord.com/developers/docs/interactions/receiving-and-responding#interaction-object-resolved-data-structure
 type ChannelSelectMenuResolved struct {
+	// Channels are the IDs and partial [Channel] objects.
 	Channels map[snowflake.ID]ResolvedChannel `json:"channels"`
 }
 
+// UnmarshalJSON unmarshals the [ChannelSelectMenuInteractionData].
 func (d *ChannelSelectMenuInteractionData) UnmarshalJSON(data []byte) error {
 	var v snowflakeSelectMenuInteractionData
 	if err := json.Unmarshal(data, &v); err != nil {
@@ -490,6 +648,7 @@ func (d *ChannelSelectMenuInteractionData) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// MarshalJSON marshals the [ChannelSelectMenuInteractionData].
 func (d ChannelSelectMenuInteractionData) MarshalJSON() ([]byte, error) {
 	return json.Marshal(snowflakeSelectMenuInteractionData{
 		ComponentType: d.Type(),
@@ -501,6 +660,7 @@ func (d ChannelSelectMenuInteractionData) MarshalJSON() ([]byte, error) {
 	})
 }
 
+// Channels returns the resolved [ResolvedChannel] values of the selected values.
 func (d ChannelSelectMenuInteractionData) Channels() []ResolvedChannel {
 	channels := make([]ResolvedChannel, 0, len(d.Values))
 	for _, channelID := range d.Values {
@@ -511,10 +671,12 @@ func (d ChannelSelectMenuInteractionData) Channels() []ResolvedChannel {
 	return channels
 }
 
+// Type returns [ComponentTypeChannelSelectMenu].
 func (ChannelSelectMenuInteractionData) Type() ComponentType {
 	return ComponentTypeChannelSelectMenu
 }
 
+// CustomID returns the developer-defined identifier of the select menu.
 func (d ChannelSelectMenuInteractionData) CustomID() string {
 	return d.customID
 }

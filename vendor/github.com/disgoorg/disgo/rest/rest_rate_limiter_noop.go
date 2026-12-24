@@ -7,7 +7,7 @@ import (
 
 var _ RateLimiter = (*noopRateLimiter)(nil)
 
-// NewNoopRateLimiter return a new noop RateLimiter.
+// NewNoopRateLimiter returns a new [RateLimiter] which does not do any rate limiting and never retries requests.
 func NewNoopRateLimiter() RateLimiter {
 	return &noopRateLimiter{}
 }
@@ -17,8 +17,6 @@ type noopRateLimiter struct{}
 func (l *noopRateLimiter) MaxRetries() int { return 0 }
 
 func (l *noopRateLimiter) Close(_ context.Context) {}
-
-func (l *noopRateLimiter) Reset() {}
 
 func (l *noopRateLimiter) Wait(_ context.Context, _ *CompiledEndpoint) error { return nil }
 

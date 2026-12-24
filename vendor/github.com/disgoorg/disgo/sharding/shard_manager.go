@@ -19,8 +19,9 @@ import (
 // DefaultShardSplitCount is the default count a shard should be split into when it needs re-sharding.
 const DefaultShardSplitCount = 2
 
-// ShardManager manages multiple gateway.Gateway connections.
-// For more information on sharding see: https://discord.com/developers/docs/topics/gateway#sharding
+// ShardManager manages multiple [gateway.Gateway] connections.
+//
+// See: https://discord.com/developers/docs/events/gateway#sharding
 type ShardManager interface {
 	// Open opens all configured shards.
 	Open(ctx context.Context)
@@ -31,31 +32,34 @@ type ShardManager interface {
 	// OpenShard opens a specific shard.
 	OpenShard(ctx context.Context, shardID int) error
 
-	// ResumeShard resumes a specific shard with the given sessionID and sequence.
+	// ResumeShard resumes a specific shard with the session ID, sequence and resume URL of the given [ShardState].
 	ResumeShard(ctx context.Context, shardID int, state ShardState) error
 
 	// CloseShard closes a specific shard.
 	CloseShard(ctx context.Context, shardID int)
 
-	// ShardByGuildID returns the gateway.Gateway for the shard that contains the given guild.
+	// ShardByGuildID returns the [gateway.Gateway] for the shard that contains the given guild.
 	ShardByGuildID(guildId snowflake.ID) gateway.Gateway
 
-	// Shard returns the gateway.Gateway for the given shard ID.
+	// Shard returns the [gateway.Gateway] for the given shard ID.
 	Shard(shardID int) gateway.Gateway
 
-	// Shards returns all shards. This function is thread-safe.
+	// Shards returns all shards as [gateway.Gateway] values. This function is thread-safe.
 	Shards() iter.Seq[gateway.Gateway]
 }
 
-// ShardIDByGuild returns the shard ID for the given guildID and shardCount.
+// ShardIDByGuild returns the shard ID for the given guildID and shardCount using Discord's sharding formula:
+// shard_id = (guild_id >> 22) % num_shards.
+//
+// See: https://discord.com/developers/docs/events/gateway#sharding-sharding-formula
 func ShardIDByGuild(guildID snowflake.ID, shardCount int) int {
 	return int((uint64(guildID) >> 22) % uint64(shardCount))
 }
 
 var _ ShardManager = (*shardManagerImpl)(nil)
 
-// New creates a new default ShardManager with the given token, eventHandlerFunc and ConfigOpt(s).
-func New(token string, eventHandlerFunc gateway.EventHandlerFunc, opts ...ConfigOpt) ShardManager {
+// New creates a new default [ShardManager] with the given token, eventHandlerFunc, closeHandlerFunc and [ConfigOpt] values.
+func New(token string, eventHandlerFunc gateway.EventHandlerFunc, closeHandlerFunc gateway.CloseHandlerFunc, opts ...ConfigOpt) ShardManager {
 	cfg := defaultConfig()
 	cfg.apply(opts)
 
@@ -63,6 +67,7 @@ func New(token string, eventHandlerFunc gateway.EventHandlerFunc, opts ...Config
 		shards:           map[int]gateway.Gateway{},
 		token:            token,
 		eventHandlerFunc: eventHandlerFunc,
+		closeHandlerFunc: closeHandlerFunc,
 		config:           cfg,
 	}
 }
@@ -73,14 +78,15 @@ type shardManagerImpl struct {
 
 	token            string
 	eventHandlerFunc gateway.EventHandlerFunc
+	closeHandlerFunc gateway.CloseHandlerFunc
 	config           config
 }
 
-func (m *shardManagerImpl) closeHandler(shard gateway.Gateway, err error, reconnect bool) {
+func (m *shardManagerImpl) closeHandler(shard gateway.Gateway, err error) {
 	var closeError *websocket.CloseError
 	if !m.config.AutoScaling || !errors.As(err, &closeError) || gateway.CloseEventCodeByCode(closeError.Code) != gateway.CloseEventCodeShardingRequired {
-		if m.config.CloseHandler != nil {
-			m.config.CloseHandler(shard, err, reconnect)
+		if m.closeHandlerFunc != nil {
+			m.closeHandlerFunc(shard, err)
 		}
 		return
 	}
@@ -90,13 +96,13 @@ func (m *shardManagerImpl) closeHandler(shard gateway.Gateway, err error, reconn
 
 	m.shardsMu.Lock()
 	delete(m.shards, shard.ShardID())
-	defer m.shardsMu.Unlock()
 
 	oldShardCount := m.config.ShardCount
 	newShardCount := shard.ShardCount() * m.config.ShardSplitCount
 	if newShardCount > m.config.ShardCount {
 		m.config.ShardCount = newShardCount
 	}
+	m.shardsMu.Unlock()
 
 	newShardID := shard.ShardID()
 	var newShardIDs []int
@@ -207,10 +213,10 @@ func (m *shardManagerImpl) openShard(ctx context.Context, shardID int, shardCoun
 		slog.String("resume_url", state.ResumeURL),
 	)
 
-	// this looks funny, but basically we want to first pass in the close handler so it can be overwritten by the user config options,
+	// this looks funny, but basically we want to first pass in the identify rate limiter so it can be overwritten by the user config options,
 	// and then we should apply the user config options.
 	// After that we pass in the shardID, shardCount, sessionID, sequence and resumeURL so they can't be overwritten by the user config options.
-	opts := append([]gateway.ConfigOpt{gateway.WithCloseHandler(m.closeHandler), gateway.WithIdentifyRateLimiter(m.config.IdentifyRateLimiter)},
+	opts := append([]gateway.ConfigOpt{gateway.WithIdentifyRateLimiter(m.config.IdentifyRateLimiter)},
 		append(slices.Clone(m.config.GatewayConfigOpts),
 			gateway.WithShardID(shardID),
 			gateway.WithShardCount(shardCount),
@@ -226,13 +232,22 @@ func (m *shardManagerImpl) openShard(ctx context.Context, shardID int, shardCoun
 		opts = append(opts, gateway.WithResumeURL(state.ResumeURL))
 	}
 
-	shard := m.config.GatewayCreateFunc(m.token, m.eventHandlerFunc, opts...)
+	shard := m.config.GatewayCreateFunc(m.token, m.eventHandlerFunc, m.closeHandler, opts...)
 
 	m.shardsMu.Lock()
 	m.shards[shardID] = shard
 	m.shardsMu.Unlock()
 
-	return shard.Open(ctx)
+	if err := shard.Open(ctx); err != nil {
+		// remove the failed shard so it can be opened again, unless it has already been replaced
+		m.shardsMu.Lock()
+		if m.shards[shardID] == shard {
+			delete(m.shards, shardID)
+		}
+		m.shardsMu.Unlock()
+		return err
+	}
+	return nil
 }
 
 func (m *shardManagerImpl) CloseShard(ctx context.Context, shardID int) {

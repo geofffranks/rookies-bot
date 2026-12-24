@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"sync"
 	"time"
 )
 
@@ -16,34 +17,36 @@ const (
 	// OpusFrameSizeMs is the size of an opus frame in milliseconds.
 	OpusFrameSizeMs = 20
 
-	// OpusFrameSize is the size of an opus frame in bytes.
+	// OpusFrameSize is the number of samples per channel in a 20ms opus frame at 48kHz.
 	OpusFrameSize = 960
 
-	// OpusFrameSizeBytes is the size of an opus frame in bytes.
+	// OpusFrameSizeBytes is the size in bytes of a 20ms frame of 16-bit stereo PCM audio. It is used as the maximum opus frame buffer size.
 	OpusFrameSizeBytes = OpusFrameSize * 2 * 2
 )
 
 type (
-	// AudioSenderCreateFunc is used to create a new AudioSender sending audio to the given Conn.
+	// AudioSenderCreateFunc is used to create a new [AudioSender] sending audio to the given [Conn].
 	AudioSenderCreateFunc func(logger *slog.Logger, provider OpusFrameProvider, conn Conn) AudioSender
 
-	// AudioSender is used to send audio to a Conn.
+	// AudioSender is used to send audio to a [Conn].
 	AudioSender interface {
+		// Open starts sending audio in a new goroutine.
 		Open()
+		// Close stops sending audio and closes the [OpusFrameProvider].
 		Close()
 	}
 
-	// OpusFrameProvider is used to provide opus frames to an AudioSender.
+	// OpusFrameProvider is used to provide opus frames to an [AudioSender].
 	OpusFrameProvider interface {
-		// ProvideOpusFrame provides an opus frame to the AudioSender.
+		// ProvideOpusFrame provides an opus frame to the [AudioSender].
 		ProvideOpusFrame() ([]byte, error)
 
-		// Close closes the OpusFrameProvider.
+		// Close closes the [OpusFrameProvider].
 		Close()
 	}
 )
 
-// NewAudioSender creates a new AudioSender sending audio from the given OpusFrameProvider to the given Conn.
+// NewAudioSender creates a new [AudioSender] sending audio from the given [OpusFrameProvider] to the given [Conn].
 func NewAudioSender(logger *slog.Logger, opusProvider OpusFrameProvider, conn Conn) AudioSender {
 	return &defaultAudioSender{
 		logger:       logger,
@@ -55,9 +58,13 @@ func NewAudioSender(logger *slog.Logger, opusProvider OpusFrameProvider, conn Co
 
 type defaultAudioSender struct {
 	logger       *slog.Logger
-	cancelFunc   context.CancelFunc
 	opusProvider OpusFrameProvider
 	conn         Conn
+
+	// mu guards cancelFunc and closed, Open and Close can be called from different goroutines
+	mu         sync.Mutex
+	cancelFunc context.CancelFunc
+	closed     bool
 
 	silentFrames      int
 	sentSpeakingStop  bool
@@ -65,15 +72,21 @@ type defaultAudioSender struct {
 }
 
 func (s *defaultAudioSender) Open() {
-	go s.open()
-}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed || s.cancelFunc != nil {
+		return
+	}
 
-func (s *defaultAudioSender) open() {
-	defer s.logger.Debug("closing audio sender")
-	lastFrameSent := time.Now().UnixMilli()
+	// create the cancel func before starting the goroutine, so a Close right after Open always finds it
 	ctx, cancel := context.WithCancel(context.Background())
 	s.cancelFunc = cancel
-	defer cancel()
+	go s.open(ctx)
+}
+
+func (s *defaultAudioSender) open(ctx context.Context) {
+	defer s.logger.Debug("closing audio sender")
+	lastFrameSent := time.Now().UnixMilli()
 loop:
 	for {
 		select {
@@ -99,8 +112,13 @@ func (s *defaultAudioSender) send() {
 	if s.opusProvider == nil {
 		return
 	}
-	// we only pull frames when the DAVE session is ready
-	if !s.conn.DAVE().Ready() {
+	// pause while (re)connecting, e.g. after being moved to another channel. The new connection needs a new speaking event.
+	if s.conn.Gateway().Status() != StatusReady {
+		s.sentSpeakingStart = false
+		return
+	}
+	// we only pull frames when they can be sent encrypted, see canSendAudio
+	if !canSendAudio(s.conn.Gateway(), s.conn.DAVE()) {
 		return
 	}
 
@@ -144,14 +162,28 @@ func (s *defaultAudioSender) send() {
 }
 
 func (s *defaultAudioSender) handleErr(err error) {
+	// the connection is being reopened, the conn closes the sender when it's closed for good
 	if errors.Is(err, net.ErrClosed) || errors.Is(err, ErrGatewayNotConnected) {
-		s.Close()
+		s.sentSpeakingStart = false
 		return
 	}
 	s.logger.Error("failed to send audio", slog.Any("err", err))
 }
 
 func (s *defaultAudioSender) Close() {
-	s.cancelFunc()
-	s.opusProvider.Close()
+	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		return
+	}
+	s.closed = true
+	cancel := s.cancelFunc
+	s.mu.Unlock()
+
+	if cancel != nil {
+		cancel()
+	}
+	if s.opusProvider != nil {
+		s.opusProvider.Close()
+	}
 }
