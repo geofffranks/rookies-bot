@@ -445,25 +445,41 @@ func (u InteractionResponseFormat) MarshalJSON() ([]byte, error) {
 type InteractionStatus string
 
 const (
-	InteractionStatusInProgress     InteractionStatus = "in_progress"
-	InteractionStatusRequiresAction InteractionStatus = "requires_action"
-	InteractionStatusCompleted      InteractionStatus = "completed"
-	InteractionStatusFailed         InteractionStatus = "failed"
-	InteractionStatusCancelled      InteractionStatus = "cancelled"
-	InteractionStatusIncomplete     InteractionStatus = "incomplete"
-	InteractionStatusBudgetExceeded InteractionStatus = "budget_exceeded"
-	InteractionStatusQueued         InteractionStatus = "queued"
+	InteractionStatusInProgress           InteractionStatus = "in_progress"
+	InteractionStatusRequiresAction       InteractionStatus = "requires_action"
+	InteractionStatusCompleted            InteractionStatus = "completed"
+	InteractionStatusFailed               InteractionStatus = "failed"
+	InteractionStatusCancelled            InteractionStatus = "cancelled"
+	InteractionStatusIncomplete           InteractionStatus = "incomplete"
+	InteractionStatusBudgetExceeded       InteractionStatus = "budget_exceeded"
+	InteractionStatusQueued               InteractionStatus = "queued"
+	InteractionStatusRequiresContinuation InteractionStatus = "requires_continuation"
 )
 
 func (e InteractionStatus) ToPointer() *InteractionStatus {
 	return &e
 }
 
+// InteractionStatusValues returns every known InteractionStatus value in schema order.
+func InteractionStatusValues() []InteractionStatus {
+	return []InteractionStatus{
+		InteractionStatusInProgress,
+		InteractionStatusRequiresAction,
+		InteractionStatusCompleted,
+		InteractionStatusFailed,
+		InteractionStatusCancelled,
+		InteractionStatusIncomplete,
+		InteractionStatusBudgetExceeded,
+		InteractionStatusQueued,
+		InteractionStatusRequiresContinuation,
+	}
+}
+
 // IsExact returns true if the value matches a known enum value, false otherwise.
 func (e *InteractionStatus) IsExact() bool {
 	if e != nil {
 		switch *e {
-		case "in_progress", "requires_action", "completed", "failed", "cancelled", "incomplete", "budget_exceeded", "queued":
+		case "in_progress", "requires_action", "completed", "failed", "cancelled", "incomplete", "budget_exceeded", "queued", "requires_continuation":
 			return true
 		}
 	}
@@ -480,6 +496,15 @@ type Interaction struct {
 	//
 	// Deprecated: This will be removed in a future release, please migrate away from it as soon as possible.
 	CachedContent *string `json:"cached_content,omitzero"`
+	// The IDs of all server interactions merged into this response when automatic continuation is enabled, in order (ending with the final hop's ID).
+	//
+	// Note: this is added by the SDK.
+	ContinuationIds []string `json:"continuation_ids,omitzero"`
+	// Opaque token to resume a long decode. Output: set when status is
+	// REQUIRES_CONTINUATION and decoding can be resumed. Input: pass the latest
+	// token back unchanged when creating the next interaction to continue
+	// decoding.
+	ContinuationToken *string `json:"continuation_token,omitzero"`
 	// Required. Output only. The time at which the response was created in ISO 8601 format
 	// (YYYY-MM-DDThh:mm:ssZ).
 	Created *string `json:"created,omitzero"`
@@ -505,7 +530,7 @@ type Interaction struct {
 	// characters, underscores, and dashes. International characters are allowed.
 	// Label values are optional. Label keys must start with a letter.
 	Labels map[string]string `json:"labels,omitzero"`
-	// The model that will complete your prompt.\n\nSee [models](https://ai.google.dev/gemini-api/docs/models) for additional details.
+	// The model that will complete your prompt.\n\nSee [models](https://aistudio.google.com/docs/models) for additional details.
 	Model *Model `json:"model,omitzero"`
 	// An audio content block.
 	OutputAudio *AudioContent `json:"output_audio,omitzero"`
@@ -558,6 +583,7 @@ func (i *Interaction) UnmarshalJSON(data []byte) error {
 	if err := utils.UnmarshalJSON(data, &i, "", false, nil); err != nil {
 		return err
 	}
+	i.populateOutputProperties()
 	return nil
 }
 
@@ -608,6 +634,20 @@ func (i *Interaction) GetCachedContent() *string {
 		return nil
 	}
 	return i.CachedContent
+}
+
+func (i *Interaction) GetContinuationIds() []string {
+	if i == nil {
+		return nil
+	}
+	return i.ContinuationIds
+}
+
+func (i *Interaction) GetContinuationToken() *string {
+	if i == nil {
+		return nil
+	}
+	return i.ContinuationToken
 }
 
 func (i *Interaction) GetCreated() *string {

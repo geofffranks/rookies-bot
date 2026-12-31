@@ -24,23 +24,41 @@ import (
 type InteractionSseEventInteractionStatus string
 
 const (
-	InteractionSseEventInteractionStatusInProgress     InteractionSseEventInteractionStatus = "in_progress"
-	InteractionSseEventInteractionStatusRequiresAction InteractionSseEventInteractionStatus = "requires_action"
-	InteractionSseEventInteractionStatusCompleted      InteractionSseEventInteractionStatus = "completed"
-	InteractionSseEventInteractionStatusFailed         InteractionSseEventInteractionStatus = "failed"
-	InteractionSseEventInteractionStatusCancelled      InteractionSseEventInteractionStatus = "cancelled"
-	InteractionSseEventInteractionStatusIncomplete     InteractionSseEventInteractionStatus = "incomplete"
+	InteractionSseEventInteractionStatusInProgress           InteractionSseEventInteractionStatus = "in_progress"
+	InteractionSseEventInteractionStatusRequiresAction       InteractionSseEventInteractionStatus = "requires_action"
+	InteractionSseEventInteractionStatusCompleted            InteractionSseEventInteractionStatus = "completed"
+	InteractionSseEventInteractionStatusFailed               InteractionSseEventInteractionStatus = "failed"
+	InteractionSseEventInteractionStatusCancelled            InteractionSseEventInteractionStatus = "cancelled"
+	InteractionSseEventInteractionStatusIncomplete           InteractionSseEventInteractionStatus = "incomplete"
+	InteractionSseEventInteractionStatusBudgetExceeded       InteractionSseEventInteractionStatus = "budget_exceeded"
+	InteractionSseEventInteractionStatusQueued               InteractionSseEventInteractionStatus = "queued"
+	InteractionSseEventInteractionStatusRequiresContinuation InteractionSseEventInteractionStatus = "requires_continuation"
 )
 
 func (e InteractionSseEventInteractionStatus) ToPointer() *InteractionSseEventInteractionStatus {
 	return &e
 }
 
+// InteractionSseEventInteractionStatusValues returns every known InteractionSseEventInteractionStatus value in schema order.
+func InteractionSseEventInteractionStatusValues() []InteractionSseEventInteractionStatus {
+	return []InteractionSseEventInteractionStatus{
+		InteractionSseEventInteractionStatusInProgress,
+		InteractionSseEventInteractionStatusRequiresAction,
+		InteractionSseEventInteractionStatusCompleted,
+		InteractionSseEventInteractionStatusFailed,
+		InteractionSseEventInteractionStatusCancelled,
+		InteractionSseEventInteractionStatusIncomplete,
+		InteractionSseEventInteractionStatusBudgetExceeded,
+		InteractionSseEventInteractionStatusQueued,
+		InteractionSseEventInteractionStatusRequiresContinuation,
+	}
+}
+
 // IsExact returns true if the value matches a known enum value, false otherwise.
 func (e *InteractionSseEventInteractionStatus) IsExact() bool {
 	if e != nil {
 		switch *e {
-		case "in_progress", "requires_action", "completed", "failed", "cancelled", "incomplete":
+		case "in_progress", "requires_action", "completed", "failed", "cancelled", "incomplete", "budget_exceeded", "queued", "requires_continuation":
 			return true
 		}
 	}

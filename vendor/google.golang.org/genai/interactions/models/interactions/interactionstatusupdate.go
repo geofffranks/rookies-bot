@@ -23,25 +23,41 @@ import (
 type InteractionStatusUpdateStatus string
 
 const (
-	InteractionStatusUpdateStatusInProgress     InteractionStatusUpdateStatus = "in_progress"
-	InteractionStatusUpdateStatusRequiresAction InteractionStatusUpdateStatus = "requires_action"
-	InteractionStatusUpdateStatusCompleted      InteractionStatusUpdateStatus = "completed"
-	InteractionStatusUpdateStatusFailed         InteractionStatusUpdateStatus = "failed"
-	InteractionStatusUpdateStatusCancelled      InteractionStatusUpdateStatus = "cancelled"
-	InteractionStatusUpdateStatusIncomplete     InteractionStatusUpdateStatus = "incomplete"
-	InteractionStatusUpdateStatusBudgetExceeded InteractionStatusUpdateStatus = "budget_exceeded"
-	InteractionStatusUpdateStatusQueued         InteractionStatusUpdateStatus = "queued"
+	InteractionStatusUpdateStatusInProgress           InteractionStatusUpdateStatus = "in_progress"
+	InteractionStatusUpdateStatusRequiresAction       InteractionStatusUpdateStatus = "requires_action"
+	InteractionStatusUpdateStatusCompleted            InteractionStatusUpdateStatus = "completed"
+	InteractionStatusUpdateStatusFailed               InteractionStatusUpdateStatus = "failed"
+	InteractionStatusUpdateStatusCancelled            InteractionStatusUpdateStatus = "cancelled"
+	InteractionStatusUpdateStatusIncomplete           InteractionStatusUpdateStatus = "incomplete"
+	InteractionStatusUpdateStatusBudgetExceeded       InteractionStatusUpdateStatus = "budget_exceeded"
+	InteractionStatusUpdateStatusQueued               InteractionStatusUpdateStatus = "queued"
+	InteractionStatusUpdateStatusRequiresContinuation InteractionStatusUpdateStatus = "requires_continuation"
 )
 
 func (e InteractionStatusUpdateStatus) ToPointer() *InteractionStatusUpdateStatus {
 	return &e
 }
 
+// InteractionStatusUpdateStatusValues returns every known InteractionStatusUpdateStatus value in schema order.
+func InteractionStatusUpdateStatusValues() []InteractionStatusUpdateStatus {
+	return []InteractionStatusUpdateStatus{
+		InteractionStatusUpdateStatusInProgress,
+		InteractionStatusUpdateStatusRequiresAction,
+		InteractionStatusUpdateStatusCompleted,
+		InteractionStatusUpdateStatusFailed,
+		InteractionStatusUpdateStatusCancelled,
+		InteractionStatusUpdateStatusIncomplete,
+		InteractionStatusUpdateStatusBudgetExceeded,
+		InteractionStatusUpdateStatusQueued,
+		InteractionStatusUpdateStatusRequiresContinuation,
+	}
+}
+
 // IsExact returns true if the value matches a known enum value, false otherwise.
 func (e *InteractionStatusUpdateStatus) IsExact() bool {
 	if e != nil {
 		switch *e {
-		case "in_progress", "requires_action", "completed", "failed", "cancelled", "incomplete", "budget_exceeded", "queued":
+		case "in_progress", "requires_action", "completed", "failed", "cancelled", "incomplete", "budget_exceeded", "queued", "requires_continuation":
 			return true
 		}
 	}

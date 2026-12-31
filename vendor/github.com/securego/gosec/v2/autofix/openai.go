@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/openai/openai-go/v3"
-	"github.com/openai/openai-go/v3/option"
+	"github.com/openai/openai-go/v4"
+	"github.com/openai/openai-go/v4/option"
 )
 
 const (
@@ -50,14 +50,12 @@ func NewOpenAIClient(config OpenAIConfig) (GenAIClient, error) {
 
 	// Support skip SSL verification
 	if config.SkipSSL {
-		// Create custom HTTP client with InsecureSkipVerify
-		httpClient := &http.Client{
-			Transport: &http.Transport{
-				TLSClientConfig: &tls.Config{
-					InsecureSkipVerify: true, // #nosec G402
-				},
-			},
+		// Clone the default transport so proxy settings and timeouts are preserved
+		transport := http.DefaultTransport.(*http.Transport).Clone()
+		transport.TLSClientConfig = &tls.Config{
+			InsecureSkipVerify: true, // #nosec G402
 		}
+		httpClient := &http.Client{Transport: transport}
 		options = append(options, option.WithHTTPClient(httpClient))
 	}
 
@@ -111,7 +109,7 @@ func (o *openaiWrapper) GenerateSolution(ctx context.Context, prompt string) (st
 
 func parseOpenAIModel(model string) openai.ChatModel {
 	switch model {
-	case "gpt-5.4":
+	case "openai", "gpt-5.4":
 		return openai.ChatModelGPT5_4
 	case "gpt-5.4-mini":
 		return openai.ChatModelGPT5_4Mini
