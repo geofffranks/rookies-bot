@@ -267,19 +267,27 @@ func loadConfig(configFile string) (gosec.Config, error) {
 	return config, nil
 }
 
+func splitRuleIDs(raw string) []string {
+	var ids []string
+	for _, part := range strings.Split(raw, ",") {
+		if id := strings.TrimSpace(part); id != "" {
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}
+
 func loadRules(include, exclude string) rules.RuleList {
 	var filters []rules.RuleFilter
-	if include != "" {
+	if including := splitRuleIDs(include); len(including) > 0 {
 		logger.Printf("Including rules: %s", include)
-		including := strings.Split(include, ",")
 		filters = append(filters, rules.NewRuleFilter(false, including...))
 	} else {
 		logger.Println("Including rules: default")
 	}
 
-	if exclude != "" {
+	if excluding := splitRuleIDs(exclude); len(excluding) > 0 {
 		logger.Printf("Excluding rules: %s", exclude)
-		excluding := strings.Split(exclude, ",")
 		filters = append(filters, rules.NewRuleFilter(true, excluding...))
 	} else {
 		logger.Println("Excluding rules: default")
@@ -289,17 +297,15 @@ func loadRules(include, exclude string) rules.RuleList {
 
 func loadAnalyzers(include, exclude string) *analyzers.AnalyzerList {
 	var filters []analyzers.AnalyzerFilter
-	if include != "" {
+	if including := splitRuleIDs(include); len(including) > 0 {
 		logger.Printf("Including analyzers: %s", include)
-		including := strings.Split(include, ",")
 		filters = append(filters, analyzers.NewAnalyzerFilter(false, including...))
 	} else {
 		logger.Println("Including analyzers: default")
 	}
 
-	if exclude != "" {
+	if excluding := splitRuleIDs(exclude); len(excluding) > 0 {
 		logger.Printf("Excluding analyzers: %s", exclude)
-		excluding := strings.Split(exclude, ",")
 		filters = append(filters, analyzers.NewAnalyzerFilter(true, excluding...))
 	} else {
 		logger.Println("Excluding analyzers: default")
@@ -529,6 +535,17 @@ func run() int {
 	if len(paths) == 0 {
 		paths = append(paths, "./...")
 	}
+
+	// the standard flag parser stops at the first non-flag argument, so flags written after the
+	// packages to analyze (e.g. "gosec ./... -fmt=json") are handed over as paths and would
+	// silently be skipped, running the scan with the defaults instead of the requested flags.
+	for _, path := range paths {
+		if strings.HasPrefix(path, "-") {
+			fmt.Fprintf(os.Stderr, "\nError: %q looks like a flag but appears after the packages to analyze; flags must be specified before them (e.g. gosec -fmt=json ./...)\n", path) // #nosec
+			return exitFailure
+		}
+	}
+
 	for _, path := range paths {
 		pcks, err := gosec.PackagePaths(path, excludedDirs)
 		if err != nil {
@@ -541,6 +558,16 @@ func run() int {
 	if len(packages) == 0 {
 		logger.Print("No packages found")
 		return exitFailure
+	}
+
+	// a path that does not exist is skipped by the analyzer, which would make a mistyped or moved
+	// directory look like a clean scan (exit 0 and an empty report), while the same mistake with a
+	// "..." suffix does fail with "No packages found".
+	for _, pck := range packages {
+		if _, err := os.Stat(pck); err != nil {
+			logger.Printf("Failed to find package %q: %v", pck, err)
+			return exitFailure
+		}
 	}
 
 	var buildTags []string
@@ -581,7 +608,9 @@ func run() int {
 	}
 
 	// Create output report
-	rootPaths, err := getRootPaths(flag.Args())
+	// with -r and no arguments flag.Args() is empty, so use the paths that were scanned; the
+	// sarif and sonarqube reports print file paths relative to these roots.
+	rootPaths, err := getRootPaths(paths)
 	if err != nil {
 		logger.Printf("Failed to get root paths: %v", err)
 		return exitFailure

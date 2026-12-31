@@ -156,18 +156,23 @@ const (
 func (e NetworkEnum) ToPointer() *NetworkEnum {
 	return &e
 }
-func (e *NetworkEnum) UnmarshalJSON(data []byte) error {
-	var v string
-	if err := json.Unmarshal(data, &v); err != nil {
-		return err
+
+// NetworkEnumValues returns every known NetworkEnum value in schema order.
+func NetworkEnumValues() []NetworkEnum {
+	return []NetworkEnum{
+		NetworkEnumDisabled,
 	}
-	switch v {
-	case "disabled":
-		*e = NetworkEnum(v)
-		return nil
-	default:
-		return fmt.Errorf("invalid value for NetworkEnum: %v", v)
+}
+
+// IsExact returns true if the value matches a known enum value, false otherwise.
+func (e *NetworkEnum) IsExact() bool {
+	if e != nil {
+		switch *e {
+		case "disabled":
+			return true
+		}
 	}
+	return false
 }
 
 type NetworkType string
@@ -296,11 +301,19 @@ func (u Network) MarshalJSON() ([]byte, error) {
 
 // Environment - Configuration for a custom environment.
 type Environment struct {
+	// Optional. Arbitrary customer-defined JSON configuration passed through
+	// to the self-hosted environment poller. Only supported when `mode` is
+	// `SELF_HOSTED`.
+	CustomConfig map[string]any `json:"custom_config,omitzero"`
 	// Environment variables to set in the sandbox environment.
 	Env map[string]Env `json:"env,omitzero"`
 	// Optional. The environment ID for the interaction. If specified, the request will
-	// update the existing environment instead of creating a new one.
+	// update the existing environment instead of creating a new one;
+	// creation-only fields (`env` and `sources`) cannot be updated when resuming
+	// an existing environment.
 	EnvironmentID *string `json:"environment_id,omitzero"`
+	// The compute lifecycle mode for an environment.
+	Mode *EnvironmentMode `json:"mode,omitzero"`
 	// Network configuration for the environment.
 	Network *Network `json:"network,omitzero"`
 	Sources []Source `json:"sources,omitzero"`
@@ -319,6 +332,13 @@ func (e *Environment) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+func (e *Environment) GetCustomConfig() map[string]any {
+	if e == nil {
+		return nil
+	}
+	return e.CustomConfig
+}
+
 func (e *Environment) GetEnv() map[string]Env {
 	if e == nil {
 		return nil
@@ -331,6 +351,13 @@ func (e *Environment) GetEnvironmentID() *string {
 		return nil
 	}
 	return e.EnvironmentID
+}
+
+func (e *Environment) GetMode() *EnvironmentMode {
+	if e == nil {
+		return nil
+	}
+	return e.Mode
 }
 
 func (e *Environment) GetNetwork() *Network {
